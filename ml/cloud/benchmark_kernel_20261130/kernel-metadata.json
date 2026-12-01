@@ -1,0 +1,18 @@
+{
+  "id": "haydengamble/smartsort-450-cloud-benchmark-20261130",
+  "title": "Smartsort 450 Cloud Benchmark 20261130",
+  "code_file": "smart_sort_kaggle.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": true,
+  "enable_gpu": false,
+  "enable_internet": false,
+  "dataset_sources": [
+    "haydengamble/smartsort-450-cloud-data-20261130"
+  ],
+  "competition_sources": [],
+  "kernel_sources": [
+    "haydengamble/smartsort-day1-trainer-20261129"
+  ],
+  "model_sources": []
+}

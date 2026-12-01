@@ -1,0 +1,1880 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Smart Sort — 450 public-photo material evaluation</title>
+<style>body{font:15px system-ui,Segoe UI,sans-serif;color:#182437;background:#f4f7fb;max-width:1500px;margin:22px auto;padding:0 18px}
+h1{margin-bottom:6px}.sub{color:#576477}.notice{background:#fff9e9;border-left:4px solid #d89c19;padding:15px;border-radius:6px;line-height:1.55}
+.stats{display:flex;flex-wrap:wrap;gap:12px;margin:18px 0}.tile,.classcard,section{background:white;padding:16px;border-radius:12px;box-shadow:0 2px 10px #1724370b}
+.tile{min-width:150px}.tile strong{display:block;font-size:26px;margin-top:5px}.classgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(245px,1fr));gap:13px;margin:18px 0}
+.classcard h3{margin:0 0 8px}.big{font-size:24px;font-weight:750}.bar{display:flex;height:14px;border-radius:8px;overflow:hidden;background:#dedfe3;margin:13px 0}
+.yes{background:#16833a}.no{background:#cf3535}.stat{margin:5px 0}section{margin:18px 0}.scroll{overflow-x:auto;max-height:800px}
+table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:8px;border-bottom:1px solid #e0e5ec;text-align:left;white-space:nowrap}th{background:#e8eef7;position:sticky;top:0}.diag{background:#dff4e5;font-weight:700}
+img{width:92px;height:76px;object-fit:contain}td small{display:block;max-width:240px;overflow-wrap:anywhere;white-space:normal;color:#657187}
+select,input{padding:8px;margin:4px}tr[hidden]{display:none}</style></head><body>
+<h1>Smart Sort — public image material test</h1><p class="sub">Pretrained nine-class MobileNetV2 · 450 labeled public photographs · No training performed</p>
+<p class="notice">These are <strong>provisional source-label agreement</strong> numbers: public labels are NOT human-reviewed; disposal results, if shown, are rule-based proxies, not item-level verified decisions. No model weights were changed by this test.</p>
+<div class="stats"><div class="tile">Overall correct<strong>157 / 450</strong></div>
+<div class="tile">Overall material accuracy<strong>34.9%</strong></div><div class="tile">Incorrect<strong>293</strong></div>
+<div class="tile">Exact training overlaps flagged<strong>0</strong></div>
+<div class="tile">Potential near overlaps flagged<strong>36</strong></div></div>
+<section><h2>Both proposed merges (7 reporting categories)</h2>
+<p><strong>Plastic bag → trash; battery → electronics.</strong> These are <em>reporting-only</em> groups, NOT a new seven-output checkpoint, and do not authorize batteries for ordinary electronics bins or regular trash.</p>
+<div class="stats"><div class="tile">Grouped accuracy<strong>45.78%</strong></div>
+<div class="tile">Grouped correct<strong>206/450</strong></div>
+<div class="tile">Bag→trash extra matches<strong>34</strong></div>
+<div class="tile">Battery→electronics extra matches<strong>15</strong></div></div>
+<div class="scroll"><table><thead><tr><th>Reporting category</th><th>Test images</th><th>Correct</th><th>Incorrect</th><th>Accuracy</th></tr></thead><tbody><tr><td>cardboard</td><td>50</td><td>29</td><td>21</td><td>58.0%</td></tr><tr><td>electronics</td><td>100</td><td>56</td><td>44</td><td>56.0%</td></tr><tr><td>glass</td><td>50</td><td>33</td><td>17</td><td>66.0%</td></tr><tr><td>light_bulb</td><td>50</td><td>0</td><td>50</td><td>0.0%</td></tr><tr><td>paper</td><td>50</td><td>40</td><td>10</td><td>80.0%</td></tr><tr><td>plastic_container</td><td>50</td><td>0</td><td>50</td><td>0.0%</td></tr><tr><td>trash</td><td>100</td><td>48</td><td>52</td><td>48.0%</td></tr></tbody></table></div>
+<h3>Combined-merge acceptance checks</h3>
+<div class="scroll"><table><thead><tr><th>Metric</th><th>Actual</th><th>Target</th><th>Status</th></tr></thead><tbody><tr><td>overall_grouped</td><td>45.8%</td><td>70%</td><td>FAIL</td></tr><tr><td>paper</td><td>80.0%</td><td>85%</td><td>FAIL</td></tr><tr><td>cardboard</td><td>58.0%</td><td>85%</td><td>FAIL</td></tr><tr><td>trash_including_bags</td><td>48.0%</td><td>85%</td><td>FAIL</td></tr><tr><td>glass</td><td>66.0%</td><td>85%</td><td>FAIL</td></tr><tr><td>plastic_container_target</td><td>0.0%</td><td>85%</td><td>FAIL (optional)</td></tr><tr><td>electronics_including_batteries_target</td><td>56.0%</td><td>85%</td><td>FAIL (optional)</td></tr></tbody></table></div></section><section><h2>Policy-adjusted material scoring (8 reporting categories)</h2>
+<p><strong>Plastic bags are treated as trash for scoring only.</strong> No network output classes or training weights have changed.</p>
+<div class="stats"><div class="tile">Merged-category accuracy<strong>42.44%</strong></div>
+<div class="tile">Correct<strong>191 / 450</strong></div>
+<div class="tile">Newly counted by merge<strong>34</strong></div></div>
+<div class="scroll"><table><thead><tr><th>Reporting category</th><th>Images</th><th>Correct</th><th>Incorrect</th><th>Accuracy</th></tr></thead><tbody><tr><td>battery</td><td>50</td><td>0</td><td>50</td><td>0.0%</td></tr><tr><td>cardboard</td><td>50</td><td>29</td><td>21</td><td>58.0%</td></tr><tr><td>electronics</td><td>50</td><td>41</td><td>9</td><td>82.0%</td></tr><tr><td>glass</td><td>50</td><td>33</td><td>17</td><td>66.0%</td></tr><tr><td>light_bulb</td><td>50</td><td>0</td><td>50</td><td>0.0%</td></tr><tr><td>paper</td><td>50</td><td>40</td><td>10</td><td>80.0%</td></tr><tr><td>plastic_container</td><td>50</td><td>0</td><td>50</td><td>0.0%</td></tr><tr><td>trash</td><td>100</td><td>48</td><td>52</td><td>48.0%</td></tr></tbody></table></div>
+<h3>Project acceptance checks (not GitHub publication gates)</h3>
+<div class="scroll"><table><thead><tr><th>Metric</th><th>Actual</th><th>Target</th><th>Status</th></tr></thead><tbody><tr><td>overall_merged</td><td>42.4%</td><td>70%</td><td>FAIL</td></tr><tr><td>paper</td><td>80.0%</td><td>85%</td><td>FAIL</td></tr><tr><td>cardboard</td><td>58.0%</td><td>85%</td><td>FAIL</td></tr><tr><td>trash_merged</td><td>48.0%</td><td>85%</td><td>FAIL</td></tr><tr><td>glass</td><td>66.0%</td><td>85%</td><td>FAIL</td></tr><tr><td>plastic_container_target</td><td>0.0%</td><td>85%</td><td>FAIL (optional)</td></tr></tbody></table></div></section><section><h2>Disposal routing not evaluated</h2><p>Provide --rules path/to/uiowa.json to compute routing agreement.</p></section>
+<section><h2>Each class: correct vs incorrect</h2><p>Accuracy = correct model predictions divided by total public-labeled images for that class.</p>
+<div class="classgrid"><article class="classcard"><h3>Battery</h3>
+            <div class="big">0.0% accuracy</div>
+            <div class="bar"><div class="yes" style="width:0.0000%"></div><div class="no" style="width:100.0000%"></div></div>
+            <div class="stat">✓ 0 / 50 correct (0.0%)</div>
+            <div class="stat">✗ 50 / 50 incorrect (100.0%)</div></article><article class="classcard"><h3>Cardboard</h3>
+            <div class="big">58.0% accuracy</div>
+            <div class="bar"><div class="yes" style="width:58.0000%"></div><div class="no" style="width:42.0000%"></div></div>
+            <div class="stat">✓ 29 / 50 correct (58.0%)</div>
+            <div class="stat">✗ 21 / 50 incorrect (42.0%)</div></article><article class="classcard"><h3>Electronics</h3>
+            <div class="big">82.0% accuracy</div>
+            <div class="bar"><div class="yes" style="width:82.0000%"></div><div class="no" style="width:18.0000%"></div></div>
+            <div class="stat">✓ 41 / 50 correct (82.0%)</div>
+            <div class="stat">✗ 9 / 50 incorrect (18.0%)</div></article><article class="classcard"><h3>Glass</h3>
+            <div class="big">66.0% accuracy</div>
+            <div class="bar"><div class="yes" style="width:66.0000%"></div><div class="no" style="width:34.0000%"></div></div>
+            <div class="stat">✓ 33 / 50 correct (66.0%)</div>
+            <div class="stat">✗ 17 / 50 incorrect (34.0%)</div></article><article class="classcard"><h3>Light Bulb</h3>
+            <div class="big">0.0% accuracy</div>
+            <div class="bar"><div class="yes" style="width:0.0000%"></div><div class="no" style="width:100.0000%"></div></div>
+            <div class="stat">✓ 0 / 50 correct (0.0%)</div>
+            <div class="stat">✗ 50 / 50 incorrect (100.0%)</div></article><article class="classcard"><h3>Paper</h3>
+            <div class="big">80.0% accuracy</div>
+            <div class="bar"><div class="yes" style="width:80.0000%"></div><div class="no" style="width:20.0000%"></div></div>
+            <div class="stat">✓ 40 / 50 correct (80.0%)</div>
+            <div class="stat">✗ 10 / 50 incorrect (20.0%)</div></article><article class="classcard"><h3>Plastic Bag</h3>
+            <div class="big">0.0% accuracy</div>
+            <div class="bar"><div class="yes" style="width:0.0000%"></div><div class="no" style="width:100.0000%"></div></div>
+            <div class="stat">✓ 0 / 50 correct (0.0%)</div>
+            <div class="stat">✗ 50 / 50 incorrect (100.0%)</div></article><article class="classcard"><h3>Plastic Container</h3>
+            <div class="big">0.0% accuracy</div>
+            <div class="bar"><div class="yes" style="width:0.0000%"></div><div class="no" style="width:100.0000%"></div></div>
+            <div class="stat">✓ 0 / 50 correct (0.0%)</div>
+            <div class="stat">✗ 50 / 50 incorrect (100.0%)</div></article><article class="classcard"><h3>Trash</h3>
+            <div class="big">28.0% accuracy</div>
+            <div class="bar"><div class="yes" style="width:28.0000%"></div><div class="no" style="width:72.0000%"></div></div>
+            <div class="stat">✓ 14 / 50 correct (28.0%)</div>
+            <div class="stat">✗ 36 / 50 incorrect (72.0%)</div></article></div><div class="scroll"><table><thead><tr><th>Class</th><th>Images</th><th>Correct</th><th>Incorrect</th><th>Correct %</th><th>Incorrect %</th></tr></thead><tbody><tr><td>battery</td><td>50</td><td>0</td><td>50</td><td>0.0%</td><td>100.0%</td></tr><tr><td>cardboard</td><td>50</td><td>29</td><td>21</td><td>58.0%</td><td>42.0%</td></tr><tr><td>electronics</td><td>50</td><td>41</td><td>9</td><td>82.0%</td><td>18.0%</td></tr><tr><td>glass</td><td>50</td><td>33</td><td>17</td><td>66.0%</td><td>34.0%</td></tr><tr><td>light_bulb</td><td>50</td><td>0</td><td>50</td><td>0.0%</td><td>100.0%</td></tr><tr><td>paper</td><td>50</td><td>40</td><td>10</td><td>80.0%</td><td>20.0%</td></tr><tr><td>plastic_bag</td><td>50</td><td>0</td><td>50</td><td>0.0%</td><td>100.0%</td></tr><tr><td>plastic_container</td><td>50</td><td>0</td><td>50</td><td>0.0%</td><td>100.0%</td></tr><tr><td>trash</td><td>50</td><td>14</td><td>36</td><td>28.0%</td><td>72.0%</td></tr></tbody></table></div></section>
+<section><h2>Material confusion matrix</h2><div class="scroll"><table><thead><tr><th>Actual / Predicted</th><th>battery</th><th>cardboard</th><th>electronics</th><th>glass</th><th>light_bulb</th><th>paper</th><th>plastic_bag</th><th>plastic_container</th><th>trash</th></tr></thead><tbody><tr><th>battery</th><td class="diag">0</td><td class="">8</td><td class="">15</td><td class="">14</td><td class="">0</td><td class="">4</td><td class="">0</td><td class="">0</td><td class="">9</td></tr><tr><th>cardboard</th><td class="">0</td><td class="diag">29</td><td class="">1</td><td class="">6</td><td class="">0</td><td class="">5</td><td class="">0</td><td class="">0</td><td class="">9</td></tr><tr><th>electronics</th><td class="">0</td><td class="">4</td><td class="diag">41</td><td class="">1</td><td class="">0</td><td class="">0</td><td class="">0</td><td class="">0</td><td class="">4</td></tr><tr><th>glass</th><td class="">0</td><td class="">1</td><td class="">3</td><td class="diag">33</td><td class="">0</td><td class="">1</td><td class="">0</td><td class="">0</td><td class="">12</td></tr><tr><th>light_bulb</th><td class="">0</td><td class="">1</td><td class="">8</td><td class="">12</td><td class="diag">0</td><td class="">1</td><td class="">0</td><td class="">0</td><td class="">28</td></tr><tr><th>paper</th><td class="">0</td><td class="">6</td><td class="">2</td><td class="">0</td><td class="">0</td><td class="diag">40</td><td class="">0</td><td class="">0</td><td class="">2</td></tr><tr><th>plastic_bag</th><td class="">0</td><td class="">5</td><td class="">1</td><td class="">3</td><td class="">0</td><td class="">7</td><td class="diag">0</td><td class="">0</td><td class="">34</td></tr><tr><th>plastic_container</th><td class="">0</td><td class="">7</td><td class="">7</td><td class="">31</td><td class="">1</td><td class="">1</td><td class="">0</td><td class="diag">0</td><td class="">3</td></tr><tr><th>trash</th><td class="">0</td><td class="">2</td><td class="">2</td><td class="">28</td><td class="">0</td><td class="">4</td><td class="">0</td><td class="">0</td><td class="diag">14</td></tr></tbody></table></div></section>
+<section><h2>All image predictions</h2><label>Class <select id="cls"><option value="all">All</option><option value="battery">battery</option><option value="cardboard">cardboard</option><option value="electronics">electronics</option><option value="glass">glass</option><option value="light_bulb">light_bulb</option><option value="paper">paper</option><option value="plastic_bag">plastic_bag</option><option value="plastic_container">plastic_container</option><option value="trash">trash</option></select></label>
+<label>Outcome <select id="outcome"><option value="all">All</option><option value="correct">Correct</option><option value="incorrect">Incorrect</option></select></label>
+<label>Filter <input id="q" placeholder="Search file names and labels"></label><span id="shown"></span>
+<div class="scroll"><table><thead><tr><th>ID</th><th>Image</th><th>Expected (source)</th><th>Predicted</th><th>Result</th><th>Confidence</th><th>Latency ms</th><th>Training exact overlap</th></tr></thead>
+<tbody id="rows"><tr data-class="battery" data-result="incorrect">
+          <td>T0001</td><td><a href="thumbnails/T0001.jpg"><img loading="lazy" src="thumbnails/T0001.jpg" alt="test image"></a><small>battery/battery_00079_0204e554.jpg</small></td>
+          <td>battery</td><td>cardboard</td><td>Incorrect</td>
+          <td>98.6%</td><td>458.8</td>
+          <td></td></tr><tr data-class="battery" data-result="incorrect">
+          <td>T0002</td><td><a href="thumbnails/T0002.jpg"><img loading="lazy" src="thumbnails/T0002.jpg" alt="test image"></a><small>battery/battery_00090_b1552765.jpg</small></td>
+          <td>battery</td><td>glass</td><td>Incorrect</td>
+          <td>73.9%</td><td>115.3</td>
+          <td></td></tr><tr data-class="battery" data-result="incorrect">
+          <td>T0003</td><td><a href="thumbnails/T0003.jpg"><img loading="lazy" src="thumbnails/T0003.jpg" alt="test image"></a><small>battery/battery_00091_884a4801.jpg</small></td>
+          <td>battery</td><td>electronics</td><td>Incorrect</td>
+          <td>75.7%</td><td>114.8</td>
+          <td></td></tr><tr data-class="battery" data-result="incorrect">
+          <td>T0004</td><td><a href="thumbnails/T0004.jpg"><img loading="lazy" src="thumbnails/T0004.jpg" alt="test image"></a><small>battery/battery_00092_7b0b2375.jpg</small></td>
+          <td>battery</td><td>cardboard</td><td>Incorrect</td>
+          <td>98.7%</td><td>130.2</td>
+          <td></td></tr><tr data-class="battery" data-result="incorrect">
+          <td>T0005</td><td><a href="thumbnails/T0005.jpg"><img loading="lazy" src="thumbnails/T0005.jpg" alt="test image"></a><small>battery/battery_00095_21b2f496.jpg</small></td>
+          <td>battery</td><td>paper</td><td>Incorrect</td>
+          <td>64.8%</td><td>157.1</td>
+          <td></td></tr><tr data-class="battery" data-result="incorrect">
+          <td>T0006</td><td><a href="thumbnails/T0006.jpg"><img loading="lazy" src="thumbnails/T0006.jpg" alt="test image"></a><small>battery/battery_00096_d22a8b28.jpg</small></td>
+          <td>battery</td><td>electronics</td><td>Incorrect</td>
+          <td>49.2%</td><td>143.3</td>
+          <td></td></tr><tr data-class="battery" data-result="incorrect">
+          <td>T0007</td><td><a href="thumbnails/T0007.jpg"><img loading="lazy" src="thumbnails/T0007.jpg" alt="test image"></a><small>battery/battery_00097_131c9978.jpg</small></td>
+          <td>battery</td><td>trash</td><td>Incorrect</td>
+          <td>93.7%</td><td>133.1</td>
+          <td></td></tr><tr data-class="battery" data-result="incorrect">
+          <td>T0008</td><td><a href="thumbnails/T0008.jpg"><img loading="lazy" src="thumbnails/T0008.jpg" alt="test image"></a><small>battery/battery_00100_3daab682.jpg</small></td>
+          <td>battery</td><td>electronics</td><td>Incorrect</td>
+          <td>100.0%</td><td>335.2</td>
+          <td></td></tr><tr data-class="battery" data-result="incorrect">
+          <td>T0009</td><td><a href="thumbnails/T0009.jpg"><img loading="lazy" src="thumbnails/T0009.jpg" alt="test image"></a><small>battery/battery_00101_215d3ea5.jpg</small></td>
+          <td>battery</td><td>trash</td><td>Incorrect</td>
+          <td>96.0%</td><td>112.0</td>
+          <td></td></tr><tr data-class="battery" data-result="incorrect">
+          <td>T0010</td><td><a href="thumbnails/T0010.jpg"><img loading="lazy" src="thumbnails/T0010.jpg" alt="test image"></a><small>battery/battery_00102_28e6525e.jpg</small></td>
+          <td>battery</td><td>trash</td><td>Incorrect</td>
+          <td>59.3%</td><td>228.9</td>
+          <td></td></tr><tr data-class="battery" data-result="incorrect">
+          <td>T0011</td><td><a href="thumbnails/T0011.jpg"><img loading="lazy" src="thumbnails/T0011.jpg" alt="test image"></a><small>battery/battery_00103_4a07e4ba.jpg</small></td>
+          <td>battery</td><td>trash</td><td>Incorrect</td>
+          <td>99.9%</td><td>131.8</td>
+          <td></td></tr><tr data-class="battery" data-result="incorrect">
+          <td>T0012</td><td><a href="thumbnails/T0012.jpg"><img loading="lazy" src="thumbnails/T0012.jpg" alt="test image"></a><small>battery/battery_00104_2555254c.jpg</small></td>
+          <td>battery</td><td>glass</td><td>Incorrect</td>
+          <td>97.1%</td><td>144.0</td>
+          <td></td></tr><tr data-class="battery" data-result="incorrect">
+          <td>T0013</td><td><a href="thumbnails/T0013.jpg"><img loading="lazy" src="thumbnails/T0013.jpg" alt="test image"></a><small>battery/battery_00106_ed74a6c5.jpg</small></td>
+          <td>battery</td><td>electronics</td><td>Incorrect</td>
+          <td>99.7%</td><td>162.8</td>
+          <td></td></tr><tr data-class="battery" data-result="incorrect">
+          <td>T0014</td><td><a href="thumbnails/T0014.jpg"><img loading="lazy" src="thumbnails/T0014.jpg" alt="test image"></a><small>battery/battery_00107_0ea56291.jpg</small></td>
+          <td>battery</td><td>glass</td><td>Incorrect</td>
+          <td>99.3%</td><td>156.1</td>
+          <td></td></tr><tr data-class="battery" data-result="incorrect">
+          <td>T0015</td><td><a href="thumbnails/T0015.jpg"><img loading="lazy" src="thumbnails/T0015.jpg" alt="test image"></a><small>battery/battery_00109_0fcee186.jpg</small></td>
+          <td>battery</td><td>electronics</td><td>Incorrect</td>
+          <td>99.5%</td><td>136.7</td>
+          <td></td></tr><tr data-class="battery" data-result="incorrect">
+          <td>T0016</td><td><a href="thumbnails/T0016.jpg"><img loading="lazy" src="thumbnails/T0016.jpg" alt="test image"></a><small>battery/battery_00110_8f19749f.jpg</small></td>
+          <td>battery</td><td>cardboard</td><td>Incorrect</td>
+          <td>43.1%</td><td>168.6</td>
+          <td></td></tr><tr data-class="battery" data-result="incorrect">
+          <td>T0017</td><td><a href="thumbnails/T0017.jpg"><img loading="lazy" src="thumbnails/T0017.jpg" alt="test image"></a><small>battery/battery_00112_6df7f420.jpg</small></td>
+          <td>battery</td><td>glass</td><td>Incorrect</td>
+          <td>95.5%</td><td>158.2</td>
+          <td></td></tr><tr data-class="battery" data-result="incorrect">
+          <td>T0018</td><td><a href="thumbnails/T0018.jpg"><img loading="lazy" src="thumbnails/T0018.jpg" alt="test image"></a><small>battery/battery_00113_abf29431.jpg</small></td>
+          <td>battery</td><td>trash</td><td>Incorrect</td>
+          <td>63.1%</td><td>174.8</td>
+          <td></td></tr><tr data-class="battery" data-result="incorrect">
+          <td>T0019</td><td><a href="thumbnails/T0019.jpg"><img loading="lazy" src="thumbnails/T0019.jpg" alt="test image"></a><small>battery/battery_00117_316a382a.jpg</small></td>
+          <td>battery</td><td>glass</td><td>Incorrect</td>
+          <td>95.4%</td><td>118.0</td>
+          <td></td></tr><tr data-class="battery" data-result="incorrect">
+          <td>T0020</td><td><a href="thumbnails/T0020.jpg"><img loading="lazy" src="thumbnails/T0020.jpg" alt="test image"></a><small>battery/battery_00120_082d040b.jpg</small></td>
+          <td>battery</td><td>electronics</td><td>Incorrect</td>
+          <td>99.9%</td><td>124.0</td>
+          <td></td></tr><tr data-class="battery" data-result="incorrect">
+          <td>T0021</td><td><a href="thumbnails/T0021.jpg"><img loading="lazy" src="thumbnails/T0021.jpg" alt="test image"></a><small>battery/battery_00121_2357d653.jpg</small></td>
+          <td>battery</td><td>glass</td><td>Incorrect</td>
+          <td>87.6%</td><td>125.5</td>
+          <td></td></tr><tr data-class="battery" data-result="incorrect">
+          <td>T0022</td><td><a href="thumbnails/T0022.jpg"><img loading="lazy" src="thumbnails/T0022.jpg" alt="test image"></a><small>battery/battery_00122_1d048439.jpg</small></td>
+          <td>battery</td><td>paper</td><td>Incorrect</td>
+          <td>59.2%</td><td>160.0</td>
+          <td></td></tr><tr data-class="battery" data-result="incorrect">
+          <td>T0023</td><td><a href="thumbnails/T0023.jpg"><img loading="lazy" src="thumbnails/T0023.jpg" alt="test image"></a><small>battery/battery_00123_e803e0ec.jpg</small></td>
+          <td>battery</td><td>electronics</td><td>Incorrect</td>
+          <td>100.0%</td><td>156.4</td>
+          <td></td></tr><tr data-class="battery" data-result="incorrect">
+          <td>T0024</td><td><a href="thumbnails/T0024.jpg"><img loading="lazy" src="thumbnails/T0024.jpg" alt="test image"></a><small>battery/battery_00124_59afab9f.jpg</small></td>
+          <td>battery</td><td>glass</td><td>Incorrect</td>
+          <td>69.0%</td><td>126.8</td>
+          <td></td></tr><tr data-class="battery" data-result="incorrect">
+          <td>T0025</td><td><a href="thumbnails/T0025.jpg"><img loading="lazy" src="thumbnails/T0025.jpg" alt="test image"></a><small>battery/battery_00125_67248c0a.jpg</small></td>
+          <td>battery</td><td>trash</td><td>Incorrect</td>
+          <td>100.0%</td><td>150.1</td>
+          <td></td></tr><tr data-class="battery" data-result="incorrect">
+          <td>T0026</td><td><a href="thumbnails/T0026.jpg"><img loading="lazy" src="thumbnails/T0026.jpg" alt="test image"></a><small>battery/battery_00126_3d8ee171.jpg</small></td>
+          <td>battery</td><td>paper</td><td>Incorrect</td>
+          <td>59.4%</td><td>202.5</td>
+          <td></td></tr><tr data-class="battery" data-result="incorrect">
+          <td>T0027</td><td><a href="thumbnails/T0027.jpg"><img loading="lazy" src="thumbnails/T0027.jpg" alt="test image"></a><small>battery/battery_00127_ef07d32b.jpg</small></td>
+          <td>battery</td><td>electronics</td><td>Incorrect</td>
+          <td>99.7%</td><td>112.0</td>
+          <td></td></tr><tr data-class="battery" data-result="incorrect">
+          <td>T0028</td><td><a href="thumbnails/T0028.jpg"><img loading="lazy" src="thumbnails/T0028.jpg" alt="test image"></a><small>battery/battery_00128_f8ef63ad.jpg</small></td>
+          <td>battery</td><td>electronics</td><td>Incorrect</td>
+          <td>99.5%</td><td>108.5</td>
+          <td></td></tr><tr data-class="battery" data-result="incorrect">
+          <td>T0029</td><td><a href="thumbnails/T0029.jpg"><img loading="lazy" src="thumbnails/T0029.jpg" alt="test image"></a><small>battery/battery_00129_bd4a92af.jpg</small></td>
+          <td>battery</td><td>cardboard</td><td>Incorrect</td>
+          <td>94.4%</td><td>108.0</td>
+          <td></td></tr><tr data-class="battery" data-result="incorrect">
+          <td>T0030</td><td><a href="thumbnails/T0030.jpg"><img loading="lazy" src="thumbnails/T0030.jpg" alt="test image"></a><small>battery/battery_00130_917665b5.jpg</small></td>
+          <td>battery</td><td>electronics</td><td>Incorrect</td>
+          <td>84.6%</td><td>105.3</td>
+          <td></td></tr><tr data-class="battery" data-result="incorrect">
+          <td>T0031</td><td><a href="thumbnails/T0031.jpg"><img loading="lazy" src="thumbnails/T0031.jpg" alt="test image"></a><small>battery/battery_00131_14fe1a50.jpg</small></td>
+          <td>battery</td><td>glass</td><td>Incorrect</td>
+          <td>99.3%</td><td>100.4</td>
+          <td></td></tr><tr data-class="battery" data-result="incorrect">
+          <td>T0032</td><td><a href="thumbnails/T0032.jpg"><img loading="lazy" src="thumbnails/T0032.jpg" alt="test image"></a><small>battery/battery_00132_b9a975f1.jpg</small></td>
+          <td>battery</td><td>cardboard</td><td>Incorrect</td>
+          <td>82.1%</td><td>150.8</td>
+          <td></td></tr><tr data-class="battery" data-result="incorrect">
+          <td>T0033</td><td><a href="thumbnails/T0033.jpg"><img loading="lazy" src="thumbnails/T0033.jpg" alt="test image"></a><small>battery/battery_00133_03b05860.jpg</small></td>
+          <td>battery</td><td>glass</td><td>Incorrect</td>
+          <td>91.7%</td><td>128.4</td>
+          <td></td></tr><tr data-class="battery" data-result="incorrect">
+          <td>T0034</td><td><a href="thumbnails/T0034.jpg"><img loading="lazy" src="thumbnails/T0034.jpg" alt="test image"></a><small>battery/battery_00134_e2065e9c.jpg</small></td>
+          <td>battery</td><td>electronics</td><td>Incorrect</td>
+          <td>87.6%</td><td>176.2</td>
+          <td></td></tr><tr data-class="battery" data-result="incorrect">
+          <td>T0035</td><td><a href="thumbnails/T0035.jpg"><img loading="lazy" src="thumbnails/T0035.jpg" alt="test image"></a><small>battery/battery_00135_2112c53f.jpg</small></td>
+          <td>battery</td><td>cardboard</td><td>Incorrect</td>
+          <td>78.5%</td><td>117.8</td>
+          <td></td></tr><tr data-class="battery" data-result="incorrect">
+          <td>T0036</td><td><a href="thumbnails/T0036.jpg"><img loading="lazy" src="thumbnails/T0036.jpg" alt="test image"></a><small>battery/battery_00136_2edf2847.jpg</small></td>
+          <td>battery</td><td>glass</td><td>Incorrect</td>
+          <td>95.4%</td><td>119.8</td>
+          <td></td></tr><tr data-class="battery" data-result="incorrect">
+          <td>T0037</td><td><a href="thumbnails/T0037.jpg"><img loading="lazy" src="thumbnails/T0037.jpg" alt="test image"></a><small>battery/battery_00137_c90e21ea.jpg</small></td>
+          <td>battery</td><td>paper</td><td>Incorrect</td>
+          <td>44.9%</td><td>104.8</td>
+          <td></td></tr><tr data-class="battery" data-result="incorrect">
+          <td>T0038</td><td><a href="thumbnails/T0038.jpg"><img loading="lazy" src="thumbnails/T0038.jpg" alt="test image"></a><small>battery/battery_00138_a2872eb8.jpg</small></td>
+          <td>battery</td><td>trash</td><td>Incorrect</td>
+          <td>99.8%</td><td>143.4</td>
+          <td></td></tr><tr data-class="battery" data-result="incorrect">
+          <td>T0039</td><td><a href="thumbnails/T0039.jpg"><img loading="lazy" src="thumbnails/T0039.jpg" alt="test image"></a><small>battery/battery_00139_259dfe88.jpg</small></td>
+          <td>battery</td><td>cardboard</td><td>Incorrect</td>
+          <td>93.2%</td><td>165.7</td>
+          <td></td></tr><tr data-class="battery" data-result="incorrect">
+          <td>T0040</td><td><a href="thumbnails/T0040.jpg"><img loading="lazy" src="thumbnails/T0040.jpg" alt="test image"></a><small>battery/battery_00140_b323b198.jpg</small></td>
+          <td>battery</td><td>electronics</td><td>Incorrect</td>
+          <td>62.2%</td><td>110.5</td>
+          <td></td></tr><tr data-class="battery" data-result="incorrect">
+          <td>T0041</td><td><a href="thumbnails/T0041.jpg"><img loading="lazy" src="thumbnails/T0041.jpg" alt="test image"></a><small>battery/battery_00141_faeaf56f.jpg</small></td>
+          <td>battery</td><td>electronics</td><td>Incorrect</td>
+          <td>79.8%</td><td>110.5</td>
+          <td></td></tr><tr data-class="battery" data-result="incorrect">
+          <td>T0042</td><td><a href="thumbnails/T0042.jpg"><img loading="lazy" src="thumbnails/T0042.jpg" alt="test image"></a><small>battery/battery_00142_8e2c1b2a.jpg</small></td>
+          <td>battery</td><td>glass</td><td>Incorrect</td>
+          <td>95.1%</td><td>124.7</td>
+          <td></td></tr><tr data-class="battery" data-result="incorrect">
+          <td>T0043</td><td><a href="thumbnails/T0043.jpg"><img loading="lazy" src="thumbnails/T0043.jpg" alt="test image"></a><small>battery/battery_00143_4e56fc80.jpg</small></td>
+          <td>battery</td><td>glass</td><td>Incorrect</td>
+          <td>73.0%</td><td>99.9</td>
+          <td></td></tr><tr data-class="battery" data-result="incorrect">
+          <td>T0044</td><td><a href="thumbnails/T0044.jpg"><img loading="lazy" src="thumbnails/T0044.jpg" alt="test image"></a><small>battery/battery_00144_b9fbd11a.jpg</small></td>
+          <td>battery</td><td>glass</td><td>Incorrect</td>
+          <td>100.0%</td><td>117.3</td>
+          <td></td></tr><tr data-class="battery" data-result="incorrect">
+          <td>T0045</td><td><a href="thumbnails/T0045.jpg"><img loading="lazy" src="thumbnails/T0045.jpg" alt="test image"></a><small>battery/battery_00145_0c14dda3.jpg</small></td>
+          <td>battery</td><td>trash</td><td>Incorrect</td>
+          <td>91.7%</td><td>236.8</td>
+          <td></td></tr><tr data-class="battery" data-result="incorrect">
+          <td>T0046</td><td><a href="thumbnails/T0046.jpg"><img loading="lazy" src="thumbnails/T0046.jpg" alt="test image"></a><small>battery/battery_00146_ea8f0932.jpg</small></td>
+          <td>battery</td><td>electronics</td><td>Incorrect</td>
+          <td>95.8%</td><td>145.3</td>
+          <td></td></tr><tr data-class="battery" data-result="incorrect">
+          <td>T0047</td><td><a href="thumbnails/T0047.jpg"><img loading="lazy" src="thumbnails/T0047.jpg" alt="test image"></a><small>battery/battery_00147_fda0ffba.jpg</small></td>
+          <td>battery</td><td>cardboard</td><td>Incorrect</td>
+          <td>89.5%</td><td>210.9</td>
+          <td></td></tr><tr data-class="battery" data-result="incorrect">
+          <td>T0048</td><td><a href="thumbnails/T0048.jpg"><img loading="lazy" src="thumbnails/T0048.jpg" alt="test image"></a><small>battery/battery_00148_d57c8b38.jpg</small></td>
+          <td>battery</td><td>electronics</td><td>Incorrect</td>
+          <td>98.8%</td><td>117.0</td>
+          <td></td></tr><tr data-class="battery" data-result="incorrect">
+          <td>T0049</td><td><a href="thumbnails/T0049.jpg"><img loading="lazy" src="thumbnails/T0049.jpg" alt="test image"></a><small>battery/battery_00149_d628da72.jpg</small></td>
+          <td>battery</td><td>trash</td><td>Incorrect</td>
+          <td>41.3%</td><td>142.0</td>
+          <td></td></tr><tr data-class="battery" data-result="incorrect">
+          <td>T0050</td><td><a href="thumbnails/T0050.jpg"><img loading="lazy" src="thumbnails/T0050.jpg" alt="test image"></a><small>battery/battery_00150_5e739c20.jpg</small></td>
+          <td>battery</td><td>glass</td><td>Incorrect</td>
+          <td>79.5%</td><td>115.0</td>
+          <td></td></tr><tr data-class="cardboard" data-result="correct">
+          <td>T0051</td><td><a href="thumbnails/T0051.jpg"><img loading="lazy" src="thumbnails/T0051.jpg" alt="test image"></a><small>cardboard/cardboard_00201_1f8f3116.jpg</small></td>
+          <td>cardboard</td><td>cardboard</td><td>Correct</td>
+          <td>68.6%</td><td>137.8</td>
+          <td></td></tr><tr data-class="cardboard" data-result="correct">
+          <td>T0052</td><td><a href="thumbnails/T0052.jpg"><img loading="lazy" src="thumbnails/T0052.jpg" alt="test image"></a><small>cardboard/cardboard_00202_ae6d02ed.jpg</small></td>
+          <td>cardboard</td><td>cardboard</td><td>Correct</td>
+          <td>100.0%</td><td>106.6</td>
+          <td></td></tr><tr data-class="cardboard" data-result="correct">
+          <td>T0053</td><td><a href="thumbnails/T0053.jpg"><img loading="lazy" src="thumbnails/T0053.jpg" alt="test image"></a><small>cardboard/cardboard_00203_d2a646b5.jpg</small></td>
+          <td>cardboard</td><td>cardboard</td><td>Correct</td>
+          <td>99.2%</td><td>145.3</td>
+          <td></td></tr><tr data-class="cardboard" data-result="incorrect">
+          <td>T0054</td><td><a href="thumbnails/T0054.jpg"><img loading="lazy" src="thumbnails/T0054.jpg" alt="test image"></a><small>cardboard/cardboard_00204_4b31c31d.jpg</small></td>
+          <td>cardboard</td><td>trash</td><td>Incorrect</td>
+          <td>92.4%</td><td>274.7</td>
+          <td></td></tr><tr data-class="cardboard" data-result="incorrect">
+          <td>T0055</td><td><a href="thumbnails/T0055.jpg"><img loading="lazy" src="thumbnails/T0055.jpg" alt="test image"></a><small>cardboard/cardboard_00205_3e7b16e3.jpg</small></td>
+          <td>cardboard</td><td>trash</td><td>Incorrect</td>
+          <td>78.8%</td><td>126.9</td>
+          <td></td></tr><tr data-class="cardboard" data-result="incorrect">
+          <td>T0056</td><td><a href="thumbnails/T0056.jpg"><img loading="lazy" src="thumbnails/T0056.jpg" alt="test image"></a><small>cardboard/cardboard_00206_0f29162d.jpg</small></td>
+          <td>cardboard</td><td>paper</td><td>Incorrect</td>
+          <td>52.8%</td><td>99.6</td>
+          <td></td></tr><tr data-class="cardboard" data-result="incorrect">
+          <td>T0057</td><td><a href="thumbnails/T0057.jpg"><img loading="lazy" src="thumbnails/T0057.jpg" alt="test image"></a><small>cardboard/cardboard_00207_a9e99b89.jpg</small></td>
+          <td>cardboard</td><td>trash</td><td>Incorrect</td>
+          <td>44.9%</td><td>161.2</td>
+          <td></td></tr><tr data-class="cardboard" data-result="correct">
+          <td>T0058</td><td><a href="thumbnails/T0058.jpg"><img loading="lazy" src="thumbnails/T0058.jpg" alt="test image"></a><small>cardboard/cardboard_00208_1b69defb.jpg</small></td>
+          <td>cardboard</td><td>cardboard</td><td>Correct</td>
+          <td>96.4%</td><td>104.2</td>
+          <td></td></tr><tr data-class="cardboard" data-result="incorrect">
+          <td>T0059</td><td><a href="thumbnails/T0059.jpg"><img loading="lazy" src="thumbnails/T0059.jpg" alt="test image"></a><small>cardboard/cardboard_00209_deed8f04.jpg</small></td>
+          <td>cardboard</td><td>trash</td><td>Incorrect</td>
+          <td>65.1%</td><td>97.6</td>
+          <td></td></tr><tr data-class="cardboard" data-result="incorrect">
+          <td>T0060</td><td><a href="thumbnails/T0060.jpg"><img loading="lazy" src="thumbnails/T0060.jpg" alt="test image"></a><small>cardboard/cardboard_00210_2c99b08a.jpg</small></td>
+          <td>cardboard</td><td>glass</td><td>Incorrect</td>
+          <td>47.1%</td><td>109.0</td>
+          <td></td></tr><tr data-class="cardboard" data-result="incorrect">
+          <td>T0061</td><td><a href="thumbnails/T0061.jpg"><img loading="lazy" src="thumbnails/T0061.jpg" alt="test image"></a><small>cardboard/cardboard_00211_c8b09c00.jpg</small></td>
+          <td>cardboard</td><td>trash</td><td>Incorrect</td>
+          <td>61.3%</td><td>108.4</td>
+          <td></td></tr><tr data-class="cardboard" data-result="incorrect">
+          <td>T0062</td><td><a href="thumbnails/T0062.jpg"><img loading="lazy" src="thumbnails/T0062.jpg" alt="test image"></a><small>cardboard/cardboard_00212_24339457.jpg</small></td>
+          <td>cardboard</td><td>electronics</td><td>Incorrect</td>
+          <td>89.9%</td><td>97.3</td>
+          <td></td></tr><tr data-class="cardboard" data-result="correct">
+          <td>T0063</td><td><a href="thumbnails/T0063.jpg"><img loading="lazy" src="thumbnails/T0063.jpg" alt="test image"></a><small>cardboard/cardboard_00213_f51c61e9.jpg</small></td>
+          <td>cardboard</td><td>cardboard</td><td>Correct</td>
+          <td>100.0%</td><td>105.8</td>
+          <td></td></tr><tr data-class="cardboard" data-result="correct">
+          <td>T0064</td><td><a href="thumbnails/T0064.jpg"><img loading="lazy" src="thumbnails/T0064.jpg" alt="test image"></a><small>cardboard/cardboard_00214_7ad86bbb.jpg</small></td>
+          <td>cardboard</td><td>cardboard</td><td>Correct</td>
+          <td>45.7%</td><td>111.5</td>
+          <td></td></tr><tr data-class="cardboard" data-result="correct">
+          <td>T0065</td><td><a href="thumbnails/T0065.jpg"><img loading="lazy" src="thumbnails/T0065.jpg" alt="test image"></a><small>cardboard/cardboard_00215_4fff693f.jpg</small></td>
+          <td>cardboard</td><td>cardboard</td><td>Correct</td>
+          <td>97.8%</td><td>125.8</td>
+          <td></td></tr><tr data-class="cardboard" data-result="correct">
+          <td>T0066</td><td><a href="thumbnails/T0066.jpg"><img loading="lazy" src="thumbnails/T0066.jpg" alt="test image"></a><small>cardboard/cardboard_00216_84cf6f1f.jpg</small></td>
+          <td>cardboard</td><td>cardboard</td><td>Correct</td>
+          <td>100.0%</td><td>94.0</td>
+          <td></td></tr><tr data-class="cardboard" data-result="correct">
+          <td>T0067</td><td><a href="thumbnails/T0067.jpg"><img loading="lazy" src="thumbnails/T0067.jpg" alt="test image"></a><small>cardboard/cardboard_00217_d94d9a90.jpg</small></td>
+          <td>cardboard</td><td>cardboard</td><td>Correct</td>
+          <td>99.7%</td><td>116.9</td>
+          <td></td></tr><tr data-class="cardboard" data-result="correct">
+          <td>T0068</td><td><a href="thumbnails/T0068.jpg"><img loading="lazy" src="thumbnails/T0068.jpg" alt="test image"></a><small>cardboard/cardboard_00218_74d7260d.jpg</small></td>
+          <td>cardboard</td><td>cardboard</td><td>Correct</td>
+          <td>66.3%</td><td>140.4</td>
+          <td></td></tr><tr data-class="cardboard" data-result="incorrect">
+          <td>T0069</td><td><a href="thumbnails/T0069.jpg"><img loading="lazy" src="thumbnails/T0069.jpg" alt="test image"></a><small>cardboard/cardboard_00219_ad0b3dde.jpg</small></td>
+          <td>cardboard</td><td>paper</td><td>Incorrect</td>
+          <td>79.1%</td><td>165.6</td>
+          <td></td></tr><tr data-class="cardboard" data-result="correct">
+          <td>T0070</td><td><a href="thumbnails/T0070.jpg"><img loading="lazy" src="thumbnails/T0070.jpg" alt="test image"></a><small>cardboard/cardboard_00220_975b096d.jpg</small></td>
+          <td>cardboard</td><td>cardboard</td><td>Correct</td>
+          <td>63.4%</td><td>159.0</td>
+          <td></td></tr><tr data-class="cardboard" data-result="correct">
+          <td>T0071</td><td><a href="thumbnails/T0071.jpg"><img loading="lazy" src="thumbnails/T0071.jpg" alt="test image"></a><small>cardboard/cardboard_00221_6ef6e996.jpg</small></td>
+          <td>cardboard</td><td>cardboard</td><td>Correct</td>
+          <td>96.7%</td><td>103.2</td>
+          <td></td></tr><tr data-class="cardboard" data-result="correct">
+          <td>T0072</td><td><a href="thumbnails/T0072.jpg"><img loading="lazy" src="thumbnails/T0072.jpg" alt="test image"></a><small>cardboard/cardboard_00222_617a9e20.jpg</small></td>
+          <td>cardboard</td><td>cardboard</td><td>Correct</td>
+          <td>98.1%</td><td>100.7</td>
+          <td></td></tr><tr data-class="cardboard" data-result="incorrect">
+          <td>T0073</td><td><a href="thumbnails/T0073.jpg"><img loading="lazy" src="thumbnails/T0073.jpg" alt="test image"></a><small>cardboard/cardboard_00223_35064aca.jpg</small></td>
+          <td>cardboard</td><td>glass</td><td>Incorrect</td>
+          <td>96.7%</td><td>117.5</td>
+          <td></td></tr><tr data-class="cardboard" data-result="correct">
+          <td>T0074</td><td><a href="thumbnails/T0074.jpg"><img loading="lazy" src="thumbnails/T0074.jpg" alt="test image"></a><small>cardboard/cardboard_00224_419f128f.jpg</small></td>
+          <td>cardboard</td><td>cardboard</td><td>Correct</td>
+          <td>100.0%</td><td>112.4</td>
+          <td></td></tr><tr data-class="cardboard" data-result="incorrect">
+          <td>T0075</td><td><a href="thumbnails/T0075.jpg"><img loading="lazy" src="thumbnails/T0075.jpg" alt="test image"></a><small>cardboard/cardboard_00225_65445c7b.jpg</small></td>
+          <td>cardboard</td><td>glass</td><td>Incorrect</td>
+          <td>79.0%</td><td>108.1</td>
+          <td></td></tr><tr data-class="cardboard" data-result="incorrect">
+          <td>T0076</td><td><a href="thumbnails/T0076.jpg"><img loading="lazy" src="thumbnails/T0076.jpg" alt="test image"></a><small>cardboard/cardboard_00226_b7c94e26.jpg</small></td>
+          <td>cardboard</td><td>glass</td><td>Incorrect</td>
+          <td>93.7%</td><td>98.8</td>
+          <td></td></tr><tr data-class="cardboard" data-result="correct">
+          <td>T0077</td><td><a href="thumbnails/T0077.jpg"><img loading="lazy" src="thumbnails/T0077.jpg" alt="test image"></a><small>cardboard/cardboard_00227_47828d51.jpg</small></td>
+          <td>cardboard</td><td>cardboard</td><td>Correct</td>
+          <td>100.0%</td><td>99.6</td>
+          <td></td></tr><tr data-class="cardboard" data-result="incorrect">
+          <td>T0078</td><td><a href="thumbnails/T0078.jpg"><img loading="lazy" src="thumbnails/T0078.jpg" alt="test image"></a><small>cardboard/cardboard_00228_fd6bc416.jpg</small></td>
+          <td>cardboard</td><td>paper</td><td>Incorrect</td>
+          <td>84.7%</td><td>374.6</td>
+          <td></td></tr><tr data-class="cardboard" data-result="correct">
+          <td>T0079</td><td><a href="thumbnails/T0079.jpg"><img loading="lazy" src="thumbnails/T0079.jpg" alt="test image"></a><small>cardboard/cardboard_00229_bc2893e9.jpg</small></td>
+          <td>cardboard</td><td>cardboard</td><td>Correct</td>
+          <td>100.0%</td><td>159.2</td>
+          <td></td></tr><tr data-class="cardboard" data-result="incorrect">
+          <td>T0080</td><td><a href="thumbnails/T0080.jpg"><img loading="lazy" src="thumbnails/T0080.jpg" alt="test image"></a><small>cardboard/cardboard_00230_116cc2a6.jpg</small></td>
+          <td>cardboard</td><td>glass</td><td>Incorrect</td>
+          <td>99.8%</td><td>105.1</td>
+          <td></td></tr><tr data-class="cardboard" data-result="correct">
+          <td>T0081</td><td><a href="thumbnails/T0081.jpg"><img loading="lazy" src="thumbnails/T0081.jpg" alt="test image"></a><small>cardboard/cardboard_00231_c9148a5f.jpg</small></td>
+          <td>cardboard</td><td>cardboard</td><td>Correct</td>
+          <td>95.3%</td><td>186.1</td>
+          <td></td></tr><tr data-class="cardboard" data-result="incorrect">
+          <td>T0082</td><td><a href="thumbnails/T0082.jpg"><img loading="lazy" src="thumbnails/T0082.jpg" alt="test image"></a><small>cardboard/cardboard_00232_1e6e1cc0.jpg</small></td>
+          <td>cardboard</td><td>paper</td><td>Incorrect</td>
+          <td>97.9%</td><td>230.2</td>
+          <td></td></tr><tr data-class="cardboard" data-result="correct">
+          <td>T0083</td><td><a href="thumbnails/T0083.jpg"><img loading="lazy" src="thumbnails/T0083.jpg" alt="test image"></a><small>cardboard/cardboard_00233_fb518cb8.jpg</small></td>
+          <td>cardboard</td><td>cardboard</td><td>Correct</td>
+          <td>99.5%</td><td>105.2</td>
+          <td></td></tr><tr data-class="cardboard" data-result="correct">
+          <td>T0084</td><td><a href="thumbnails/T0084.jpg"><img loading="lazy" src="thumbnails/T0084.jpg" alt="test image"></a><small>cardboard/cardboard_00234_257ca4b9.jpg</small></td>
+          <td>cardboard</td><td>cardboard</td><td>Correct</td>
+          <td>90.6%</td><td>178.8</td>
+          <td></td></tr><tr data-class="cardboard" data-result="correct">
+          <td>T0085</td><td><a href="thumbnails/T0085.jpg"><img loading="lazy" src="thumbnails/T0085.jpg" alt="test image"></a><small>cardboard/cardboard_00235_52a6f83c.jpg</small></td>
+          <td>cardboard</td><td>cardboard</td><td>Correct</td>
+          <td>99.8%</td><td>100.7</td>
+          <td></td></tr><tr data-class="cardboard" data-result="incorrect">
+          <td>T0086</td><td><a href="thumbnails/T0086.jpg"><img loading="lazy" src="thumbnails/T0086.jpg" alt="test image"></a><small>cardboard/cardboard_00236_f6bdf12f.jpg</small></td>
+          <td>cardboard</td><td>trash</td><td>Incorrect</td>
+          <td>42.4%</td><td>305.5</td>
+          <td></td></tr><tr data-class="cardboard" data-result="incorrect">
+          <td>T0087</td><td><a href="thumbnails/T0087.jpg"><img loading="lazy" src="thumbnails/T0087.jpg" alt="test image"></a><small>cardboard/cardboard_00237_3db5e4e6.jpg</small></td>
+          <td>cardboard</td><td>paper</td><td>Incorrect</td>
+          <td>92.3%</td><td>195.9</td>
+          <td></td></tr><tr data-class="cardboard" data-result="incorrect">
+          <td>T0088</td><td><a href="thumbnails/T0088.jpg"><img loading="lazy" src="thumbnails/T0088.jpg" alt="test image"></a><small>cardboard/cardboard_00238_b0d72069.jpg</small></td>
+          <td>cardboard</td><td>glass</td><td>Incorrect</td>
+          <td>85.2%</td><td>102.7</td>
+          <td></td></tr><tr data-class="cardboard" data-result="correct">
+          <td>T0089</td><td><a href="thumbnails/T0089.jpg"><img loading="lazy" src="thumbnails/T0089.jpg" alt="test image"></a><small>cardboard/cardboard_00239_8ff7d742.jpg</small></td>
+          <td>cardboard</td><td>cardboard</td><td>Correct</td>
+          <td>90.3%</td><td>118.3</td>
+          <td></td></tr><tr data-class="cardboard" data-result="correct">
+          <td>T0090</td><td><a href="thumbnails/T0090.jpg"><img loading="lazy" src="thumbnails/T0090.jpg" alt="test image"></a><small>cardboard/cardboard_00240_27e87629.jpg</small></td>
+          <td>cardboard</td><td>cardboard</td><td>Correct</td>
+          <td>100.0%</td><td>101.6</td>
+          <td></td></tr><tr data-class="cardboard" data-result="correct">
+          <td>T0091</td><td><a href="thumbnails/T0091.jpg"><img loading="lazy" src="thumbnails/T0091.jpg" alt="test image"></a><small>cardboard/cardboard_00241_67500588.jpg</small></td>
+          <td>cardboard</td><td>cardboard</td><td>Correct</td>
+          <td>100.0%</td><td>130.0</td>
+          <td></td></tr><tr data-class="cardboard" data-result="correct">
+          <td>T0092</td><td><a href="thumbnails/T0092.jpg"><img loading="lazy" src="thumbnails/T0092.jpg" alt="test image"></a><small>cardboard/cardboard_00242_bd95e70a.jpg</small></td>
+          <td>cardboard</td><td>cardboard</td><td>Correct</td>
+          <td>100.0%</td><td>107.1</td>
+          <td></td></tr><tr data-class="cardboard" data-result="correct">
+          <td>T0093</td><td><a href="thumbnails/T0093.jpg"><img loading="lazy" src="thumbnails/T0093.jpg" alt="test image"></a><small>cardboard/cardboard_00243_882a2c88.jpg</small></td>
+          <td>cardboard</td><td>cardboard</td><td>Correct</td>
+          <td>66.3%</td><td>113.2</td>
+          <td></td></tr><tr data-class="cardboard" data-result="incorrect">
+          <td>T0094</td><td><a href="thumbnails/T0094.jpg"><img loading="lazy" src="thumbnails/T0094.jpg" alt="test image"></a><small>cardboard/cardboard_00244_afca12ad.jpg</small></td>
+          <td>cardboard</td><td>trash</td><td>Incorrect</td>
+          <td>57.9%</td><td>98.2</td>
+          <td></td></tr><tr data-class="cardboard" data-result="correct">
+          <td>T0095</td><td><a href="thumbnails/T0095.jpg"><img loading="lazy" src="thumbnails/T0095.jpg" alt="test image"></a><small>cardboard/cardboard_00245_35b96f0f.jpg</small></td>
+          <td>cardboard</td><td>cardboard</td><td>Correct</td>
+          <td>99.9%</td><td>123.4</td>
+          <td></td></tr><tr data-class="cardboard" data-result="incorrect">
+          <td>T0096</td><td><a href="thumbnails/T0096.jpg"><img loading="lazy" src="thumbnails/T0096.jpg" alt="test image"></a><small>cardboard/cardboard_00246_f4ee5608.jpg</small></td>
+          <td>cardboard</td><td>trash</td><td>Incorrect</td>
+          <td>74.8%</td><td>230.5</td>
+          <td></td></tr><tr data-class="cardboard" data-result="correct">
+          <td>T0097</td><td><a href="thumbnails/T0097.jpg"><img loading="lazy" src="thumbnails/T0097.jpg" alt="test image"></a><small>cardboard/cardboard_00247_10c5f8aa.jpg</small></td>
+          <td>cardboard</td><td>cardboard</td><td>Correct</td>
+          <td>37.7%</td><td>455.6</td>
+          <td></td></tr><tr data-class="cardboard" data-result="correct">
+          <td>T0098</td><td><a href="thumbnails/T0098.jpg"><img loading="lazy" src="thumbnails/T0098.jpg" alt="test image"></a><small>cardboard/cardboard_00248_b124684c.jpg</small></td>
+          <td>cardboard</td><td>cardboard</td><td>Correct</td>
+          <td>100.0%</td><td>159.9</td>
+          <td></td></tr><tr data-class="cardboard" data-result="incorrect">
+          <td>T0099</td><td><a href="thumbnails/T0099.jpg"><img loading="lazy" src="thumbnails/T0099.jpg" alt="test image"></a><small>cardboard/cardboard_00249_1ad3b4d5.jpg</small></td>
+          <td>cardboard</td><td>trash</td><td>Incorrect</td>
+          <td>91.5%</td><td>113.6</td>
+          <td></td></tr><tr data-class="cardboard" data-result="correct">
+          <td>T0100</td><td><a href="thumbnails/T0100.jpg"><img loading="lazy" src="thumbnails/T0100.jpg" alt="test image"></a><small>cardboard/cardboard_00250_903f1974.jpg</small></td>
+          <td>cardboard</td><td>cardboard</td><td>Correct</td>
+          <td>66.8%</td><td>108.1</td>
+          <td></td></tr><tr data-class="electronics" data-result="correct">
+          <td>T0101</td><td><a href="thumbnails/T0101.jpg"><img loading="lazy" src="thumbnails/T0101.jpg" alt="test image"></a><small>electronics/electronics_00001_2d6c1434.jpg</small></td>
+          <td>electronics</td><td>electronics</td><td>Correct</td>
+          <td>100.0%</td><td>127.4</td>
+          <td></td></tr><tr data-class="electronics" data-result="correct">
+          <td>T0102</td><td><a href="thumbnails/T0102.jpg"><img loading="lazy" src="thumbnails/T0102.jpg" alt="test image"></a><small>electronics/electronics_00002_dcdc550a.jpg</small></td>
+          <td>electronics</td><td>electronics</td><td>Correct</td>
+          <td>100.0%</td><td>156.7</td>
+          <td></td></tr><tr data-class="electronics" data-result="correct">
+          <td>T0103</td><td><a href="thumbnails/T0103.jpg"><img loading="lazy" src="thumbnails/T0103.jpg" alt="test image"></a><small>electronics/electronics_00003_4735a592.jpg</small></td>
+          <td>electronics</td><td>electronics</td><td>Correct</td>
+          <td>99.6%</td><td>103.3</td>
+          <td></td></tr><tr data-class="electronics" data-result="correct">
+          <td>T0104</td><td><a href="thumbnails/T0104.jpg"><img loading="lazy" src="thumbnails/T0104.jpg" alt="test image"></a><small>electronics/electronics_00004_dfb34eb3.jpg</small></td>
+          <td>electronics</td><td>electronics</td><td>Correct</td>
+          <td>99.0%</td><td>115.2</td>
+          <td></td></tr><tr data-class="electronics" data-result="incorrect">
+          <td>T0105</td><td><a href="thumbnails/T0105.jpg"><img loading="lazy" src="thumbnails/T0105.jpg" alt="test image"></a><small>electronics/electronics_00005_bda31569.jpg</small></td>
+          <td>electronics</td><td>cardboard</td><td>Incorrect</td>
+          <td>73.9%</td><td>646.6</td>
+          <td></td></tr><tr data-class="electronics" data-result="correct">
+          <td>T0106</td><td><a href="thumbnails/T0106.jpg"><img loading="lazy" src="thumbnails/T0106.jpg" alt="test image"></a><small>electronics/electronics_00006_3f25797c.jpg</small></td>
+          <td>electronics</td><td>electronics</td><td>Correct</td>
+          <td>100.0%</td><td>337.8</td>
+          <td></td></tr><tr data-class="electronics" data-result="correct">
+          <td>T0107</td><td><a href="thumbnails/T0107.jpg"><img loading="lazy" src="thumbnails/T0107.jpg" alt="test image"></a><small>electronics/electronics_00007_2236df3c.jpg</small></td>
+          <td>electronics</td><td>electronics</td><td>Correct</td>
+          <td>100.0%</td><td>165.5</td>
+          <td></td></tr><tr data-class="electronics" data-result="correct">
+          <td>T0108</td><td><a href="thumbnails/T0108.jpg"><img loading="lazy" src="thumbnails/T0108.jpg" alt="test image"></a><small>electronics/electronics_00008_d20e1ae4.jpg</small></td>
+          <td>electronics</td><td>electronics</td><td>Correct</td>
+          <td>76.5%</td><td>178.0</td>
+          <td></td></tr><tr data-class="electronics" data-result="correct">
+          <td>T0109</td><td><a href="thumbnails/T0109.jpg"><img loading="lazy" src="thumbnails/T0109.jpg" alt="test image"></a><small>electronics/electronics_00009_fe194974.jpg</small></td>
+          <td>electronics</td><td>electronics</td><td>Correct</td>
+          <td>100.0%</td><td>146.2</td>
+          <td></td></tr><tr data-class="electronics" data-result="incorrect">
+          <td>T0110</td><td><a href="thumbnails/T0110.jpg"><img loading="lazy" src="thumbnails/T0110.jpg" alt="test image"></a><small>electronics/electronics_00010_7e575790.jpg</small></td>
+          <td>electronics</td><td>trash</td><td>Incorrect</td>
+          <td>51.5%</td><td>302.1</td>
+          <td></td></tr><tr data-class="electronics" data-result="correct">
+          <td>T0111</td><td><a href="thumbnails/T0111.jpg"><img loading="lazy" src="thumbnails/T0111.jpg" alt="test image"></a><small>electronics/electronics_00011_123c13dc.jpg</small></td>
+          <td>electronics</td><td>electronics</td><td>Correct</td>
+          <td>100.0%</td><td>153.3</td>
+          <td></td></tr><tr data-class="electronics" data-result="correct">
+          <td>T0112</td><td><a href="thumbnails/T0112.jpg"><img loading="lazy" src="thumbnails/T0112.jpg" alt="test image"></a><small>electronics/electronics_00012_9e530500.jpg</small></td>
+          <td>electronics</td><td>electronics</td><td>Correct</td>
+          <td>100.0%</td><td>108.0</td>
+          <td></td></tr><tr data-class="electronics" data-result="correct">
+          <td>T0113</td><td><a href="thumbnails/T0113.jpg"><img loading="lazy" src="thumbnails/T0113.jpg" alt="test image"></a><small>electronics/electronics_00013_8c09abe6.jpg</small></td>
+          <td>electronics</td><td>electronics</td><td>Correct</td>
+          <td>96.8%</td><td>225.8</td>
+          <td></td></tr><tr data-class="electronics" data-result="incorrect">
+          <td>T0114</td><td><a href="thumbnails/T0114.jpg"><img loading="lazy" src="thumbnails/T0114.jpg" alt="test image"></a><small>electronics/electronics_00014_09ad494f.jpg</small></td>
+          <td>electronics</td><td>glass</td><td>Incorrect</td>
+          <td>87.7%</td><td>691.0</td>
+          <td></td></tr><tr data-class="electronics" data-result="correct">
+          <td>T0115</td><td><a href="thumbnails/T0115.jpg"><img loading="lazy" src="thumbnails/T0115.jpg" alt="test image"></a><small>electronics/electronics_00015_02824e1d.jpg</small></td>
+          <td>electronics</td><td>electronics</td><td>Correct</td>
+          <td>99.9%</td><td>121.4</td>
+          <td></td></tr><tr data-class="electronics" data-result="correct">
+          <td>T0116</td><td><a href="thumbnails/T0116.jpg"><img loading="lazy" src="thumbnails/T0116.jpg" alt="test image"></a><small>electronics/electronics_00017_83fcb945.jpg</small></td>
+          <td>electronics</td><td>electronics</td><td>Correct</td>
+          <td>99.7%</td><td>156.3</td>
+          <td></td></tr><tr data-class="electronics" data-result="incorrect">
+          <td>T0117</td><td><a href="thumbnails/T0117.jpg"><img loading="lazy" src="thumbnails/T0117.jpg" alt="test image"></a><small>electronics/electronics_00019_14b4160e.jpg</small></td>
+          <td>electronics</td><td>trash</td><td>Incorrect</td>
+          <td>91.8%</td><td>218.3</td>
+          <td></td></tr><tr data-class="electronics" data-result="correct">
+          <td>T0118</td><td><a href="thumbnails/T0118.jpg"><img loading="lazy" src="thumbnails/T0118.jpg" alt="test image"></a><small>electronics/electronics_00021_bda53e00.jpg</small></td>
+          <td>electronics</td><td>electronics</td><td>Correct</td>
+          <td>100.0%</td><td>172.1</td>
+          <td></td></tr><tr data-class="electronics" data-result="incorrect">
+          <td>T0119</td><td><a href="thumbnails/T0119.jpg"><img loading="lazy" src="thumbnails/T0119.jpg" alt="test image"></a><small>electronics/electronics_00022_52d66d0d.jpg</small></td>
+          <td>electronics</td><td>cardboard</td><td>Incorrect</td>
+          <td>82.4%</td><td>771.8</td>
+          <td></td></tr><tr data-class="electronics" data-result="correct">
+          <td>T0120</td><td><a href="thumbnails/T0120.jpg"><img loading="lazy" src="thumbnails/T0120.jpg" alt="test image"></a><small>electronics/electronics_00023_f9f0a7b1.jpg</small></td>
+          <td>electronics</td><td>electronics</td><td>Correct</td>
+          <td>99.9%</td><td>331.1</td>
+          <td></td></tr><tr data-class="electronics" data-result="correct">
+          <td>T0121</td><td><a href="thumbnails/T0121.jpg"><img loading="lazy" src="thumbnails/T0121.jpg" alt="test image"></a><small>electronics/electronics_00024_ee35313a.jpg</small></td>
+          <td>electronics</td><td>electronics</td><td>Correct</td>
+          <td>100.0%</td><td>173.8</td>
+          <td></td></tr><tr data-class="electronics" data-result="incorrect">
+          <td>T0122</td><td><a href="thumbnails/T0122.jpg"><img loading="lazy" src="thumbnails/T0122.jpg" alt="test image"></a><small>electronics/electronics_00025_2bf45908.jpg</small></td>
+          <td>electronics</td><td>trash</td><td>Incorrect</td>
+          <td>65.1%</td><td>657.8</td>
+          <td></td></tr><tr data-class="electronics" data-result="correct">
+          <td>T0123</td><td><a href="thumbnails/T0123.jpg"><img loading="lazy" src="thumbnails/T0123.jpg" alt="test image"></a><small>electronics/electronics_00026_996f5549.jpg</small></td>
+          <td>electronics</td><td>electronics</td><td>Correct</td>
+          <td>97.5%</td><td>221.6</td>
+          <td></td></tr><tr data-class="electronics" data-result="correct">
+          <td>T0124</td><td><a href="thumbnails/T0124.jpg"><img loading="lazy" src="thumbnails/T0124.jpg" alt="test image"></a><small>electronics/electronics_00027_b5d752ac.jpg</small></td>
+          <td>electronics</td><td>electronics</td><td>Correct</td>
+          <td>99.9%</td><td>168.0</td>
+          <td></td></tr><tr data-class="electronics" data-result="correct">
+          <td>T0125</td><td><a href="thumbnails/T0125.jpg"><img loading="lazy" src="thumbnails/T0125.jpg" alt="test image"></a><small>electronics/electronics_00028_8343f1b8.jpg</small></td>
+          <td>electronics</td><td>electronics</td><td>Correct</td>
+          <td>99.9%</td><td>188.6</td>
+          <td></td></tr><tr data-class="electronics" data-result="correct">
+          <td>T0126</td><td><a href="thumbnails/T0126.jpg"><img loading="lazy" src="thumbnails/T0126.jpg" alt="test image"></a><small>electronics/electronics_00029_ccc676b1.jpg</small></td>
+          <td>electronics</td><td>electronics</td><td>Correct</td>
+          <td>90.3%</td><td>720.2</td>
+          <td></td></tr><tr data-class="electronics" data-result="correct">
+          <td>T0127</td><td><a href="thumbnails/T0127.jpg"><img loading="lazy" src="thumbnails/T0127.jpg" alt="test image"></a><small>electronics/electronics_00031_1087ef1a.jpg</small></td>
+          <td>electronics</td><td>electronics</td><td>Correct</td>
+          <td>98.5%</td><td>333.6</td>
+          <td></td></tr><tr data-class="electronics" data-result="incorrect">
+          <td>T0128</td><td><a href="thumbnails/T0128.jpg"><img loading="lazy" src="thumbnails/T0128.jpg" alt="test image"></a><small>electronics/electronics_00032_1d07f46f.jpg</small></td>
+          <td>electronics</td><td>trash</td><td>Incorrect</td>
+          <td>84.4%</td><td>765.6</td>
+          <td></td></tr><tr data-class="electronics" data-result="correct">
+          <td>T0129</td><td><a href="thumbnails/T0129.jpg"><img loading="lazy" src="thumbnails/T0129.jpg" alt="test image"></a><small>electronics/electronics_00033_1a1804c4.jpg</small></td>
+          <td>electronics</td><td>electronics</td><td>Correct</td>
+          <td>100.0%</td><td>260.9</td>
+          <td></td></tr><tr data-class="electronics" data-result="correct">
+          <td>T0130</td><td><a href="thumbnails/T0130.jpg"><img loading="lazy" src="thumbnails/T0130.jpg" alt="test image"></a><small>electronics/electronics_00034_41c3c185.jpg</small></td>
+          <td>electronics</td><td>electronics</td><td>Correct</td>
+          <td>99.7%</td><td>137.3</td>
+          <td></td></tr><tr data-class="electronics" data-result="incorrect">
+          <td>T0131</td><td><a href="thumbnails/T0131.jpg"><img loading="lazy" src="thumbnails/T0131.jpg" alt="test image"></a><small>electronics/electronics_00035_cf2e7309.jpg</small></td>
+          <td>electronics</td><td>cardboard</td><td>Incorrect</td>
+          <td>52.1%</td><td>151.5</td>
+          <td></td></tr><tr data-class="electronics" data-result="incorrect">
+          <td>T0132</td><td><a href="thumbnails/T0132.jpg"><img loading="lazy" src="thumbnails/T0132.jpg" alt="test image"></a><small>electronics/electronics_00036_1e8f32c5.jpg</small></td>
+          <td>electronics</td><td>cardboard</td><td>Incorrect</td>
+          <td>53.5%</td><td>752.8</td>
+          <td></td></tr><tr data-class="electronics" data-result="correct">
+          <td>T0133</td><td><a href="thumbnails/T0133.jpg"><img loading="lazy" src="thumbnails/T0133.jpg" alt="test image"></a><small>electronics/electronics_00037_b54203d8.jpg</small></td>
+          <td>electronics</td><td>electronics</td><td>Correct</td>
+          <td>100.0%</td><td>226.1</td>
+          <td></td></tr><tr data-class="electronics" data-result="correct">
+          <td>T0134</td><td><a href="thumbnails/T0134.jpg"><img loading="lazy" src="thumbnails/T0134.jpg" alt="test image"></a><small>electronics/electronics_00038_5951e267.jpg</small></td>
+          <td>electronics</td><td>electronics</td><td>Correct</td>
+          <td>99.6%</td><td>159.2</td>
+          <td></td></tr><tr data-class="electronics" data-result="correct">
+          <td>T0135</td><td><a href="thumbnails/T0135.jpg"><img loading="lazy" src="thumbnails/T0135.jpg" alt="test image"></a><small>electronics/electronics_00039_98455930.jpg</small></td>
+          <td>electronics</td><td>electronics</td><td>Correct</td>
+          <td>100.0%</td><td>104.4</td>
+          <td></td></tr><tr data-class="electronics" data-result="correct">
+          <td>T0136</td><td><a href="thumbnails/T0136.jpg"><img loading="lazy" src="thumbnails/T0136.jpg" alt="test image"></a><small>electronics/electronics_00040_803fb93d.jpg</small></td>
+          <td>electronics</td><td>electronics</td><td>Correct</td>
+          <td>46.7%</td><td>212.4</td>
+          <td></td></tr><tr data-class="electronics" data-result="correct">
+          <td>T0137</td><td><a href="thumbnails/T0137.jpg"><img loading="lazy" src="thumbnails/T0137.jpg" alt="test image"></a><small>electronics/electronics_00042_e8c69f12.jpg</small></td>
+          <td>electronics</td><td>electronics</td><td>Correct</td>
+          <td>100.0%</td><td>139.6</td>
+          <td></td></tr><tr data-class="electronics" data-result="correct">
+          <td>T0138</td><td><a href="thumbnails/T0138.jpg"><img loading="lazy" src="thumbnails/T0138.jpg" alt="test image"></a><small>electronics/electronics_00044_187419b9.jpg</small></td>
+          <td>electronics</td><td>electronics</td><td>Correct</td>
+          <td>88.3%</td><td>132.3</td>
+          <td></td></tr><tr data-class="electronics" data-result="correct">
+          <td>T0139</td><td><a href="thumbnails/T0139.jpg"><img loading="lazy" src="thumbnails/T0139.jpg" alt="test image"></a><small>electronics/electronics_00045_1dd6565e.jpg</small></td>
+          <td>electronics</td><td>electronics</td><td>Correct</td>
+          <td>100.0%</td><td>157.8</td>
+          <td></td></tr><tr data-class="electronics" data-result="correct">
+          <td>T0140</td><td><a href="thumbnails/T0140.jpg"><img loading="lazy" src="thumbnails/T0140.jpg" alt="test image"></a><small>electronics/electronics_00046_ee3941f4.jpg</small></td>
+          <td>electronics</td><td>electronics</td><td>Correct</td>
+          <td>100.0%</td><td>170.1</td>
+          <td></td></tr><tr data-class="electronics" data-result="correct">
+          <td>T0141</td><td><a href="thumbnails/T0141.jpg"><img loading="lazy" src="thumbnails/T0141.jpg" alt="test image"></a><small>electronics/electronics_00047_603c199e.jpg</small></td>
+          <td>electronics</td><td>electronics</td><td>Correct</td>
+          <td>100.0%</td><td>212.0</td>
+          <td></td></tr><tr data-class="electronics" data-result="correct">
+          <td>T0142</td><td><a href="thumbnails/T0142.jpg"><img loading="lazy" src="thumbnails/T0142.jpg" alt="test image"></a><small>electronics/electronics_00049_38cfc43f.jpg</small></td>
+          <td>electronics</td><td>electronics</td><td>Correct</td>
+          <td>100.0%</td><td>140.1</td>
+          <td></td></tr><tr data-class="electronics" data-result="correct">
+          <td>T0143</td><td><a href="thumbnails/T0143.jpg"><img loading="lazy" src="thumbnails/T0143.jpg" alt="test image"></a><small>electronics/electronics_00050_7d08e594.jpg</small></td>
+          <td>electronics</td><td>electronics</td><td>Correct</td>
+          <td>100.0%</td><td>211.9</td>
+          <td></td></tr><tr data-class="electronics" data-result="correct">
+          <td>T0144</td><td><a href="thumbnails/T0144.jpg"><img loading="lazy" src="thumbnails/T0144.jpg" alt="test image"></a><small>electronics/electronics_00052_99061ab7.jpg</small></td>
+          <td>electronics</td><td>electronics</td><td>Correct</td>
+          <td>100.0%</td><td>129.2</td>
+          <td></td></tr><tr data-class="electronics" data-result="correct">
+          <td>T0145</td><td><a href="thumbnails/T0145.jpg"><img loading="lazy" src="thumbnails/T0145.jpg" alt="test image"></a><small>electronics/electronics_00054_9bd094e1.jpg</small></td>
+          <td>electronics</td><td>electronics</td><td>Correct</td>
+          <td>92.9%</td><td>256.1</td>
+          <td></td></tr><tr data-class="electronics" data-result="correct">
+          <td>T0146</td><td><a href="thumbnails/T0146.jpg"><img loading="lazy" src="thumbnails/T0146.jpg" alt="test image"></a><small>electronics/electronics_00057_935056aa.jpg</small></td>
+          <td>electronics</td><td>electronics</td><td>Correct</td>
+          <td>100.0%</td><td>211.0</td>
+          <td></td></tr><tr data-class="electronics" data-result="correct">
+          <td>T0147</td><td><a href="thumbnails/T0147.jpg"><img loading="lazy" src="thumbnails/T0147.jpg" alt="test image"></a><small>electronics/electronics_00058_1defbb60.jpg</small></td>
+          <td>electronics</td><td>electronics</td><td>Correct</td>
+          <td>100.0%</td><td>251.1</td>
+          <td></td></tr><tr data-class="electronics" data-result="correct">
+          <td>T0148</td><td><a href="thumbnails/T0148.jpg"><img loading="lazy" src="thumbnails/T0148.jpg" alt="test image"></a><small>electronics/electronics_00060_357be6fe.jpg</small></td>
+          <td>electronics</td><td>electronics</td><td>Correct</td>
+          <td>98.4%</td><td>293.4</td>
+          <td></td></tr><tr data-class="electronics" data-result="correct">
+          <td>T0149</td><td><a href="thumbnails/T0149.jpg"><img loading="lazy" src="thumbnails/T0149.jpg" alt="test image"></a><small>electronics/electronics_00062_41907818.jpg</small></td>
+          <td>electronics</td><td>electronics</td><td>Correct</td>
+          <td>100.0%</td><td>172.6</td>
+          <td></td></tr><tr data-class="electronics" data-result="correct">
+          <td>T0150</td><td><a href="thumbnails/T0150.jpg"><img loading="lazy" src="thumbnails/T0150.jpg" alt="test image"></a><small>electronics/electronics_00063_5dc30c1e.jpg</small></td>
+          <td>electronics</td><td>electronics</td><td>Correct</td>
+          <td>100.0%</td><td>133.9</td>
+          <td></td></tr><tr data-class="glass" data-result="correct">
+          <td>T0151</td><td><a href="thumbnails/T0151.jpg"><img loading="lazy" src="thumbnails/T0151.jpg" alt="test image"></a><small>glass/glass_00016_7f945d90.jpg</small></td>
+          <td>glass</td><td>glass</td><td>Correct</td>
+          <td>98.8%</td><td>129.6</td>
+          <td></td></tr><tr data-class="glass" data-result="correct">
+          <td>T0152</td><td><a href="thumbnails/T0152.jpg"><img loading="lazy" src="thumbnails/T0152.jpg" alt="test image"></a><small>glass/glass_00018_5a7c02ca.jpg</small></td>
+          <td>glass</td><td>glass</td><td>Correct</td>
+          <td>100.0%</td><td>131.2</td>
+          <td></td></tr><tr data-class="glass" data-result="correct">
+          <td>T0153</td><td><a href="thumbnails/T0153.jpg"><img loading="lazy" src="thumbnails/T0153.jpg" alt="test image"></a><small>glass/glass_00020_aa5dfeb6.jpg</small></td>
+          <td>glass</td><td>glass</td><td>Correct</td>
+          <td>100.0%</td><td>139.8</td>
+          <td></td></tr><tr data-class="glass" data-result="correct">
+          <td>T0154</td><td><a href="thumbnails/T0154.jpg"><img loading="lazy" src="thumbnails/T0154.jpg" alt="test image"></a><small>glass/glass_00030_88c19ea0.jpg</small></td>
+          <td>glass</td><td>glass</td><td>Correct</td>
+          <td>95.6%</td><td>110.1</td>
+          <td></td></tr><tr data-class="glass" data-result="correct">
+          <td>T0155</td><td><a href="thumbnails/T0155.jpg"><img loading="lazy" src="thumbnails/T0155.jpg" alt="test image"></a><small>glass/glass_00041_f4e1a1c5.jpg</small></td>
+          <td>glass</td><td>glass</td><td>Correct</td>
+          <td>100.0%</td><td>149.8</td>
+          <td></td></tr><tr data-class="glass" data-result="correct">
+          <td>T0156</td><td><a href="thumbnails/T0156.jpg"><img loading="lazy" src="thumbnails/T0156.jpg" alt="test image"></a><small>glass/glass_00043_21c43480.jpg</small></td>
+          <td>glass</td><td>glass</td><td>Correct</td>
+          <td>100.0%</td><td>134.1</td>
+          <td></td></tr><tr data-class="glass" data-result="correct">
+          <td>T0157</td><td><a href="thumbnails/T0157.jpg"><img loading="lazy" src="thumbnails/T0157.jpg" alt="test image"></a><small>glass/glass_00048_07b6d580.jpg</small></td>
+          <td>glass</td><td>glass</td><td>Correct</td>
+          <td>100.0%</td><td>116.2</td>
+          <td></td></tr><tr data-class="glass" data-result="correct">
+          <td>T0158</td><td><a href="thumbnails/T0158.jpg"><img loading="lazy" src="thumbnails/T0158.jpg" alt="test image"></a><small>glass/glass_00051_13e74db7.jpg</small></td>
+          <td>glass</td><td>glass</td><td>Correct</td>
+          <td>100.0%</td><td>149.4</td>
+          <td></td></tr><tr data-class="glass" data-result="correct">
+          <td>T0159</td><td><a href="thumbnails/T0159.jpg"><img loading="lazy" src="thumbnails/T0159.jpg" alt="test image"></a><small>glass/glass_00053_70cf3ba0.jpg</small></td>
+          <td>glass</td><td>glass</td><td>Correct</td>
+          <td>93.9%</td><td>130.8</td>
+          <td></td></tr><tr data-class="glass" data-result="correct">
+          <td>T0160</td><td><a href="thumbnails/T0160.jpg"><img loading="lazy" src="thumbnails/T0160.jpg" alt="test image"></a><small>glass/glass_00055_4bdd6ba7.jpg</small></td>
+          <td>glass</td><td>glass</td><td>Correct</td>
+          <td>100.0%</td><td>134.6</td>
+          <td></td></tr><tr data-class="glass" data-result="correct">
+          <td>T0161</td><td><a href="thumbnails/T0161.jpg"><img loading="lazy" src="thumbnails/T0161.jpg" alt="test image"></a><small>glass/glass_00056_7df007c0.jpg</small></td>
+          <td>glass</td><td>glass</td><td>Correct</td>
+          <td>99.8%</td><td>132.0</td>
+          <td></td></tr><tr data-class="glass" data-result="correct">
+          <td>T0162</td><td><a href="thumbnails/T0162.jpg"><img loading="lazy" src="thumbnails/T0162.jpg" alt="test image"></a><small>glass/glass_00059_529068f4.jpg</small></td>
+          <td>glass</td><td>glass</td><td>Correct</td>
+          <td>97.4%</td><td>131.7</td>
+          <td></td></tr><tr data-class="glass" data-result="correct">
+          <td>T0163</td><td><a href="thumbnails/T0163.jpg"><img loading="lazy" src="thumbnails/T0163.jpg" alt="test image"></a><small>glass/glass_00061_297a943f.jpg</small></td>
+          <td>glass</td><td>glass</td><td>Correct</td>
+          <td>74.9%</td><td>185.6</td>
+          <td></td></tr><tr data-class="glass" data-result="correct">
+          <td>T0164</td><td><a href="thumbnails/T0164.jpg"><img loading="lazy" src="thumbnails/T0164.jpg" alt="test image"></a><small>glass/glass_00064_974f2c44.jpg</small></td>
+          <td>glass</td><td>glass</td><td>Correct</td>
+          <td>100.0%</td><td>139.4</td>
+          <td></td></tr><tr data-class="glass" data-result="correct">
+          <td>T0165</td><td><a href="thumbnails/T0165.jpg"><img loading="lazy" src="thumbnails/T0165.jpg" alt="test image"></a><small>glass/glass_00065_886d9e6d.jpg</small></td>
+          <td>glass</td><td>glass</td><td>Correct</td>
+          <td>99.8%</td><td>169.7</td>
+          <td></td></tr><tr data-class="glass" data-result="correct">
+          <td>T0166</td><td><a href="thumbnails/T0166.jpg"><img loading="lazy" src="thumbnails/T0166.jpg" alt="test image"></a><small>glass/glass_00066_622d945a.jpg</small></td>
+          <td>glass</td><td>glass</td><td>Correct</td>
+          <td>100.0%</td><td>191.5</td>
+          <td></td></tr><tr data-class="glass" data-result="correct">
+          <td>T0167</td><td><a href="thumbnails/T0167.jpg"><img loading="lazy" src="thumbnails/T0167.jpg" alt="test image"></a><small>glass/glass_00067_1bf4dbaa.jpg</small></td>
+          <td>glass</td><td>glass</td><td>Correct</td>
+          <td>100.0%</td><td>107.8</td>
+          <td></td></tr><tr data-class="glass" data-result="incorrect">
+          <td>T0168</td><td><a href="thumbnails/T0168.jpg"><img loading="lazy" src="thumbnails/T0168.jpg" alt="test image"></a><small>glass/glass_00068_f3ea0541.jpg</small></td>
+          <td>glass</td><td>paper</td><td>Incorrect</td>
+          <td>94.6%</td><td>131.4</td>
+          <td></td></tr><tr data-class="glass" data-result="incorrect">
+          <td>T0169</td><td><a href="thumbnails/T0169.jpg"><img loading="lazy" src="thumbnails/T0169.jpg" alt="test image"></a><small>glass/glass_00069_dfea0194.jpg</small></td>
+          <td>glass</td><td>trash</td><td>Incorrect</td>
+          <td>87.9%</td><td>171.2</td>
+          <td></td></tr><tr data-class="glass" data-result="correct">
+          <td>T0170</td><td><a href="thumbnails/T0170.jpg"><img loading="lazy" src="thumbnails/T0170.jpg" alt="test image"></a><small>glass/glass_00070_57fd1722.jpg</small></td>
+          <td>glass</td><td>glass</td><td>Correct</td>
+          <td>75.8%</td><td>170.1</td>
+          <td></td></tr><tr data-class="glass" data-result="correct">
+          <td>T0171</td><td><a href="thumbnails/T0171.jpg"><img loading="lazy" src="thumbnails/T0171.jpg" alt="test image"></a><small>glass/glass_00071_33f18d47.jpg</small></td>
+          <td>glass</td><td>glass</td><td>Correct</td>
+          <td>100.0%</td><td>137.9</td>
+          <td></td></tr><tr data-class="glass" data-result="correct">
+          <td>T0172</td><td><a href="thumbnails/T0172.jpg"><img loading="lazy" src="thumbnails/T0172.jpg" alt="test image"></a><small>glass/glass_00072_a4b517ce.jpg</small></td>
+          <td>glass</td><td>glass</td><td>Correct</td>
+          <td>89.4%</td><td>145.8</td>
+          <td></td></tr><tr data-class="glass" data-result="correct">
+          <td>T0173</td><td><a href="thumbnails/T0173.jpg"><img loading="lazy" src="thumbnails/T0173.jpg" alt="test image"></a><small>glass/glass_00073_ae0a94dd.jpg</small></td>
+          <td>glass</td><td>glass</td><td>Correct</td>
+          <td>100.0%</td><td>161.3</td>
+          <td></td></tr><tr data-class="glass" data-result="incorrect">
+          <td>T0174</td><td><a href="thumbnails/T0174.jpg"><img loading="lazy" src="thumbnails/T0174.jpg" alt="test image"></a><small>glass/glass_00074_e835caf4.jpg</small></td>
+          <td>glass</td><td>cardboard</td><td>Incorrect</td>
+          <td>59.2%</td><td>159.0</td>
+          <td></td></tr><tr data-class="glass" data-result="correct">
+          <td>T0175</td><td><a href="thumbnails/T0175.jpg"><img loading="lazy" src="thumbnails/T0175.jpg" alt="test image"></a><small>glass/glass_00075_8ff9967b.jpg</small></td>
+          <td>glass</td><td>glass</td><td>Correct</td>
+          <td>100.0%</td><td>135.5</td>
+          <td></td></tr><tr data-class="glass" data-result="incorrect">
+          <td>T0176</td><td><a href="thumbnails/T0176.jpg"><img loading="lazy" src="thumbnails/T0176.jpg" alt="test image"></a><small>glass/glass_00076_292dcde5.jpg</small></td>
+          <td>glass</td><td>trash</td><td>Incorrect</td>
+          <td>97.0%</td><td>195.4</td>
+          <td></td></tr><tr data-class="glass" data-result="correct">
+          <td>T0177</td><td><a href="thumbnails/T0177.jpg"><img loading="lazy" src="thumbnails/T0177.jpg" alt="test image"></a><small>glass/glass_00077_3eb4fb25.jpg</small></td>
+          <td>glass</td><td>glass</td><td>Correct</td>
+          <td>100.0%</td><td>155.3</td>
+          <td></td></tr><tr data-class="glass" data-result="correct">
+          <td>T0178</td><td><a href="thumbnails/T0178.jpg"><img loading="lazy" src="thumbnails/T0178.jpg" alt="test image"></a><small>glass/glass_00078_64a50934.jpg</small></td>
+          <td>glass</td><td>glass</td><td>Correct</td>
+          <td>100.0%</td><td>134.9</td>
+          <td></td></tr><tr data-class="glass" data-result="incorrect">
+          <td>T0179</td><td><a href="thumbnails/T0179.jpg"><img loading="lazy" src="thumbnails/T0179.jpg" alt="test image"></a><small>glass/glass_00080_f2e849b0.jpg</small></td>
+          <td>glass</td><td>trash</td><td>Incorrect</td>
+          <td>99.7%</td><td>184.2</td>
+          <td></td></tr><tr data-class="glass" data-result="incorrect">
+          <td>T0180</td><td><a href="thumbnails/T0180.jpg"><img loading="lazy" src="thumbnails/T0180.jpg" alt="test image"></a><small>glass/glass_00081_db9bac08.jpg</small></td>
+          <td>glass</td><td>trash</td><td>Incorrect</td>
+          <td>66.4%</td><td>157.9</td>
+          <td></td></tr><tr data-class="glass" data-result="correct">
+          <td>T0181</td><td><a href="thumbnails/T0181.jpg"><img loading="lazy" src="thumbnails/T0181.jpg" alt="test image"></a><small>glass/glass_00082_580e981e.jpg</small></td>
+          <td>glass</td><td>glass</td><td>Correct</td>
+          <td>100.0%</td><td>128.3</td>
+          <td></td></tr><tr data-class="glass" data-result="correct">
+          <td>T0182</td><td><a href="thumbnails/T0182.jpg"><img loading="lazy" src="thumbnails/T0182.jpg" alt="test image"></a><small>glass/glass_00083_33b0d705.jpg</small></td>
+          <td>glass</td><td>glass</td><td>Correct</td>
+          <td>99.7%</td><td>150.8</td>
+          <td></td></tr><tr data-class="glass" data-result="incorrect">
+          <td>T0183</td><td><a href="thumbnails/T0183.jpg"><img loading="lazy" src="thumbnails/T0183.jpg" alt="test image"></a><small>glass/glass_00084_4c526cbb.jpg</small></td>
+          <td>glass</td><td>trash</td><td>Incorrect</td>
+          <td>63.5%</td><td>131.3</td>
+          <td></td></tr><tr data-class="glass" data-result="incorrect">
+          <td>T0184</td><td><a href="thumbnails/T0184.jpg"><img loading="lazy" src="thumbnails/T0184.jpg" alt="test image"></a><small>glass/glass_00085_cc0a2679.jpg</small></td>
+          <td>glass</td><td>electronics</td><td>Incorrect</td>
+          <td>99.9%</td><td>119.9</td>
+          <td></td></tr><tr data-class="glass" data-result="incorrect">
+          <td>T0185</td><td><a href="thumbnails/T0185.jpg"><img loading="lazy" src="thumbnails/T0185.jpg" alt="test image"></a><small>glass/glass_00086_05738ca9.jpg</small></td>
+          <td>glass</td><td>trash</td><td>Incorrect</td>
+          <td>43.3%</td><td>1063.7</td>
+          <td></td></tr><tr data-class="glass" data-result="correct">
+          <td>T0186</td><td><a href="thumbnails/T0186.jpg"><img loading="lazy" src="thumbnails/T0186.jpg" alt="test image"></a><small>glass/glass_00087_a3ac3982.jpg</small></td>
+          <td>glass</td><td>glass</td><td>Correct</td>
+          <td>100.0%</td><td>142.2</td>
+          <td></td></tr><tr data-class="glass" data-result="correct">
+          <td>T0187</td><td><a href="thumbnails/T0187.jpg"><img loading="lazy" src="thumbnails/T0187.jpg" alt="test image"></a><small>glass/glass_00088_25be8ffc.jpg</small></td>
+          <td>glass</td><td>glass</td><td>Correct</td>
+          <td>100.0%</td><td>149.1</td>
+          <td></td></tr><tr data-class="glass" data-result="incorrect">
+          <td>T0188</td><td><a href="thumbnails/T0188.jpg"><img loading="lazy" src="thumbnails/T0188.jpg" alt="test image"></a><small>glass/glass_00089_7b98cd68.jpg</small></td>
+          <td>glass</td><td>trash</td><td>Incorrect</td>
+          <td>93.8%</td><td>169.7</td>
+          <td></td></tr><tr data-class="glass" data-result="correct">
+          <td>T0189</td><td><a href="thumbnails/T0189.jpg"><img loading="lazy" src="thumbnails/T0189.jpg" alt="test image"></a><small>glass/glass_00093_7ff0f2f7.jpg</small></td>
+          <td>glass</td><td>glass</td><td>Correct</td>
+          <td>100.0%</td><td>146.8</td>
+          <td></td></tr><tr data-class="glass" data-result="correct">
+          <td>T0190</td><td><a href="thumbnails/T0190.jpg"><img loading="lazy" src="thumbnails/T0190.jpg" alt="test image"></a><small>glass/glass_00094_a1f883ce.jpg</small></td>
+          <td>glass</td><td>glass</td><td>Correct</td>
+          <td>100.0%</td><td>133.4</td>
+          <td></td></tr><tr data-class="glass" data-result="incorrect">
+          <td>T0191</td><td><a href="thumbnails/T0191.jpg"><img loading="lazy" src="thumbnails/T0191.jpg" alt="test image"></a><small>glass/glass_00098_7f5655e6.jpg</small></td>
+          <td>glass</td><td>trash</td><td>Incorrect</td>
+          <td>97.8%</td><td>162.6</td>
+          <td></td></tr><tr data-class="glass" data-result="correct">
+          <td>T0192</td><td><a href="thumbnails/T0192.jpg"><img loading="lazy" src="thumbnails/T0192.jpg" alt="test image"></a><small>glass/glass_00099_9d4f4af3.jpg</small></td>
+          <td>glass</td><td>glass</td><td>Correct</td>
+          <td>100.0%</td><td>121.9</td>
+          <td></td></tr><tr data-class="glass" data-result="incorrect">
+          <td>T0193</td><td><a href="thumbnails/T0193.jpg"><img loading="lazy" src="thumbnails/T0193.jpg" alt="test image"></a><small>glass/glass_00105_15f55ff8.jpg</small></td>
+          <td>glass</td><td>trash</td><td>Incorrect</td>
+          <td>50.2%</td><td>135.5</td>
+          <td></td></tr><tr data-class="glass" data-result="correct">
+          <td>T0194</td><td><a href="thumbnails/T0194.jpg"><img loading="lazy" src="thumbnails/T0194.jpg" alt="test image"></a><small>glass/glass_00108_96fadafc.jpg</small></td>
+          <td>glass</td><td>glass</td><td>Correct</td>
+          <td>99.8%</td><td>127.1</td>
+          <td></td></tr><tr data-class="glass" data-result="incorrect">
+          <td>T0195</td><td><a href="thumbnails/T0195.jpg"><img loading="lazy" src="thumbnails/T0195.jpg" alt="test image"></a><small>glass/glass_00111_4de0ae2f.jpg</small></td>
+          <td>glass</td><td>trash</td><td>Incorrect</td>
+          <td>94.1%</td><td>197.4</td>
+          <td></td></tr><tr data-class="glass" data-result="incorrect">
+          <td>T0196</td><td><a href="thumbnails/T0196.jpg"><img loading="lazy" src="thumbnails/T0196.jpg" alt="test image"></a><small>glass/glass_00114_ca5d9687.jpg</small></td>
+          <td>glass</td><td>electronics</td><td>Incorrect</td>
+          <td>96.5%</td><td>144.8</td>
+          <td></td></tr><tr data-class="glass" data-result="incorrect">
+          <td>T0197</td><td><a href="thumbnails/T0197.jpg"><img loading="lazy" src="thumbnails/T0197.jpg" alt="test image"></a><small>glass/glass_00115_e682c515.jpg</small></td>
+          <td>glass</td><td>trash</td><td>Incorrect</td>
+          <td>100.0%</td><td>140.6</td>
+          <td></td></tr><tr data-class="glass" data-result="correct">
+          <td>T0198</td><td><a href="thumbnails/T0198.jpg"><img loading="lazy" src="thumbnails/T0198.jpg" alt="test image"></a><small>glass/glass_00116_f1c8cd40.jpg</small></td>
+          <td>glass</td><td>glass</td><td>Correct</td>
+          <td>99.9%</td><td>146.9</td>
+          <td></td></tr><tr data-class="glass" data-result="incorrect">
+          <td>T0199</td><td><a href="thumbnails/T0199.jpg"><img loading="lazy" src="thumbnails/T0199.jpg" alt="test image"></a><small>glass/glass_00118_02f01bc7.jpg</small></td>
+          <td>glass</td><td>electronics</td><td>Incorrect</td>
+          <td>90.1%</td><td>127.5</td>
+          <td></td></tr><tr data-class="glass" data-result="incorrect">
+          <td>T0200</td><td><a href="thumbnails/T0200.jpg"><img loading="lazy" src="thumbnails/T0200.jpg" alt="test image"></a><small>glass/glass_00119_dd5de168.jpg</small></td>
+          <td>glass</td><td>trash</td><td>Incorrect</td>
+          <td>72.2%</td><td>133.1</td>
+          <td></td></tr><tr data-class="light_bulb" data-result="incorrect">
+          <td>T0201</td><td><a href="thumbnails/T0201.jpg"><img loading="lazy" src="thumbnails/T0201.jpg" alt="test image"></a><small>light_bulb/light_bulb_00151_b2caab5d.jpg</small></td>
+          <td>light_bulb</td><td>trash</td><td>Incorrect</td>
+          <td>99.8%</td><td>319.8</td>
+          <td></td></tr><tr data-class="light_bulb" data-result="incorrect">
+          <td>T0202</td><td><a href="thumbnails/T0202.jpg"><img loading="lazy" src="thumbnails/T0202.jpg" alt="test image"></a><small>light_bulb/light_bulb_00152_858a0703.jpg</small></td>
+          <td>light_bulb</td><td>glass</td><td>Incorrect</td>
+          <td>70.6%</td><td>158.5</td>
+          <td></td></tr><tr data-class="light_bulb" data-result="incorrect">
+          <td>T0203</td><td><a href="thumbnails/T0203.jpg"><img loading="lazy" src="thumbnails/T0203.jpg" alt="test image"></a><small>light_bulb/light_bulb_00153_208217d3.jpg</small></td>
+          <td>light_bulb</td><td>glass</td><td>Incorrect</td>
+          <td>97.6%</td><td>260.4</td>
+          <td></td></tr><tr data-class="light_bulb" data-result="incorrect">
+          <td>T0204</td><td><a href="thumbnails/T0204.jpg"><img loading="lazy" src="thumbnails/T0204.jpg" alt="test image"></a><small>light_bulb/light_bulb_00154_0de56b67.jpg</small></td>
+          <td>light_bulb</td><td>trash</td><td>Incorrect</td>
+          <td>96.7%</td><td>290.2</td>
+          <td></td></tr><tr data-class="light_bulb" data-result="incorrect">
+          <td>T0205</td><td><a href="thumbnails/T0205.jpg"><img loading="lazy" src="thumbnails/T0205.jpg" alt="test image"></a><small>light_bulb/light_bulb_00155_92ba4fbc.jpg</small></td>
+          <td>light_bulb</td><td>trash</td><td>Incorrect</td>
+          <td>92.3%</td><td>292.3</td>
+          <td></td></tr><tr data-class="light_bulb" data-result="incorrect">
+          <td>T0206</td><td><a href="thumbnails/T0206.jpg"><img loading="lazy" src="thumbnails/T0206.jpg" alt="test image"></a><small>light_bulb/light_bulb_00156_a9c4fe89.jpg</small></td>
+          <td>light_bulb</td><td>trash</td><td>Incorrect</td>
+          <td>98.8%</td><td>314.7</td>
+          <td></td></tr><tr data-class="light_bulb" data-result="incorrect">
+          <td>T0207</td><td><a href="thumbnails/T0207.jpg"><img loading="lazy" src="thumbnails/T0207.jpg" alt="test image"></a><small>light_bulb/light_bulb_00157_866d3045.jpg</small></td>
+          <td>light_bulb</td><td>glass</td><td>Incorrect</td>
+          <td>88.1%</td><td>276.0</td>
+          <td></td></tr><tr data-class="light_bulb" data-result="incorrect">
+          <td>T0208</td><td><a href="thumbnails/T0208.jpg"><img loading="lazy" src="thumbnails/T0208.jpg" alt="test image"></a><small>light_bulb/light_bulb_00158_7515f827.jpg</small></td>
+          <td>light_bulb</td><td>trash</td><td>Incorrect</td>
+          <td>99.5%</td><td>334.7</td>
+          <td></td></tr><tr data-class="light_bulb" data-result="incorrect">
+          <td>T0209</td><td><a href="thumbnails/T0209.jpg"><img loading="lazy" src="thumbnails/T0209.jpg" alt="test image"></a><small>light_bulb/light_bulb_00159_576f1101.jpg</small></td>
+          <td>light_bulb</td><td>electronics</td><td>Incorrect</td>
+          <td>83.1%</td><td>225.4</td>
+          <td></td></tr><tr data-class="light_bulb" data-result="incorrect">
+          <td>T0210</td><td><a href="thumbnails/T0210.jpg"><img loading="lazy" src="thumbnails/T0210.jpg" alt="test image"></a><small>light_bulb/light_bulb_00160_5eb5ba1a.jpg</small></td>
+          <td>light_bulb</td><td>trash</td><td>Incorrect</td>
+          <td>99.0%</td><td>257.6</td>
+          <td></td></tr><tr data-class="light_bulb" data-result="incorrect">
+          <td>T0211</td><td><a href="thumbnails/T0211.jpg"><img loading="lazy" src="thumbnails/T0211.jpg" alt="test image"></a><small>light_bulb/light_bulb_00161_bad3823d.jpg</small></td>
+          <td>light_bulb</td><td>electronics</td><td>Incorrect</td>
+          <td>64.2%</td><td>373.0</td>
+          <td></td></tr><tr data-class="light_bulb" data-result="incorrect">
+          <td>T0212</td><td><a href="thumbnails/T0212.jpg"><img loading="lazy" src="thumbnails/T0212.jpg" alt="test image"></a><small>light_bulb/light_bulb_00162_af335cc7.jpg</small></td>
+          <td>light_bulb</td><td>trash</td><td>Incorrect</td>
+          <td>75.0%</td><td>322.6</td>
+          <td></td></tr><tr data-class="light_bulb" data-result="incorrect">
+          <td>T0213</td><td><a href="thumbnails/T0213.jpg"><img loading="lazy" src="thumbnails/T0213.jpg" alt="test image"></a><small>light_bulb/light_bulb_00163_1096e389.jpg</small></td>
+          <td>light_bulb</td><td>trash</td><td>Incorrect</td>
+          <td>60.0%</td><td>366.6</td>
+          <td></td></tr><tr data-class="light_bulb" data-result="incorrect">
+          <td>T0214</td><td><a href="thumbnails/T0214.jpg"><img loading="lazy" src="thumbnails/T0214.jpg" alt="test image"></a><small>light_bulb/light_bulb_00164_76e165dc.jpg</small></td>
+          <td>light_bulb</td><td>glass</td><td>Incorrect</td>
+          <td>97.9%</td><td>333.5</td>
+          <td></td></tr><tr data-class="light_bulb" data-result="incorrect">
+          <td>T0215</td><td><a href="thumbnails/T0215.jpg"><img loading="lazy" src="thumbnails/T0215.jpg" alt="test image"></a><small>light_bulb/light_bulb_00165_ff5403f7.jpg</small></td>
+          <td>light_bulb</td><td>electronics</td><td>Incorrect</td>
+          <td>78.4%</td><td>483.0</td>
+          <td></td></tr><tr data-class="light_bulb" data-result="incorrect">
+          <td>T0216</td><td><a href="thumbnails/T0216.jpg"><img loading="lazy" src="thumbnails/T0216.jpg" alt="test image"></a><small>light_bulb/light_bulb_00166_ff68938e.jpg</small></td>
+          <td>light_bulb</td><td>glass</td><td>Incorrect</td>
+          <td>33.0%</td><td>284.9</td>
+          <td></td></tr><tr data-class="light_bulb" data-result="incorrect">
+          <td>T0217</td><td><a href="thumbnails/T0217.jpg"><img loading="lazy" src="thumbnails/T0217.jpg" alt="test image"></a><small>light_bulb/light_bulb_00167_2888fd67.jpg</small></td>
+          <td>light_bulb</td><td>electronics</td><td>Incorrect</td>
+          <td>98.8%</td><td>234.7</td>
+          <td></td></tr><tr data-class="light_bulb" data-result="incorrect">
+          <td>T0218</td><td><a href="thumbnails/T0218.jpg"><img loading="lazy" src="thumbnails/T0218.jpg" alt="test image"></a><small>light_bulb/light_bulb_00168_6d98f09f.jpg</small></td>
+          <td>light_bulb</td><td>glass</td><td>Incorrect</td>
+          <td>71.3%</td><td>423.3</td>
+          <td></td></tr><tr data-class="light_bulb" data-result="incorrect">
+          <td>T0219</td><td><a href="thumbnails/T0219.jpg"><img loading="lazy" src="thumbnails/T0219.jpg" alt="test image"></a><small>light_bulb/light_bulb_00169_c07cace7.jpg</small></td>
+          <td>light_bulb</td><td>trash</td><td>Incorrect</td>
+          <td>83.9%</td><td>361.1</td>
+          <td></td></tr><tr data-class="light_bulb" data-result="incorrect">
+          <td>T0220</td><td><a href="thumbnails/T0220.jpg"><img loading="lazy" src="thumbnails/T0220.jpg" alt="test image"></a><small>light_bulb/light_bulb_00170_403b9381.jpg</small></td>
+          <td>light_bulb</td><td>electronics</td><td>Incorrect</td>
+          <td>63.6%</td><td>351.2</td>
+          <td></td></tr><tr data-class="light_bulb" data-result="incorrect">
+          <td>T0221</td><td><a href="thumbnails/T0221.jpg"><img loading="lazy" src="thumbnails/T0221.jpg" alt="test image"></a><small>light_bulb/light_bulb_00171_2d6e64f0.jpg</small></td>
+          <td>light_bulb</td><td>glass</td><td>Incorrect</td>
+          <td>99.2%</td><td>315.0</td>
+          <td></td></tr><tr data-class="light_bulb" data-result="incorrect">
+          <td>T0222</td><td><a href="thumbnails/T0222.jpg"><img loading="lazy" src="thumbnails/T0222.jpg" alt="test image"></a><small>light_bulb/light_bulb_00172_7dd4138c.jpg</small></td>
+          <td>light_bulb</td><td>glass</td><td>Incorrect</td>
+          <td>100.0%</td><td>387.6</td>
+          <td></td></tr><tr data-class="light_bulb" data-result="incorrect">
+          <td>T0223</td><td><a href="thumbnails/T0223.jpg"><img loading="lazy" src="thumbnails/T0223.jpg" alt="test image"></a><small>light_bulb/light_bulb_00173_54c5be7d.jpg</small></td>
+          <td>light_bulb</td><td>trash</td><td>Incorrect</td>
+          <td>98.5%</td><td>314.7</td>
+          <td></td></tr><tr data-class="light_bulb" data-result="incorrect">
+          <td>T0224</td><td><a href="thumbnails/T0224.jpg"><img loading="lazy" src="thumbnails/T0224.jpg" alt="test image"></a><small>light_bulb/light_bulb_00174_a39d8e93.jpg</small></td>
+          <td>light_bulb</td><td>trash</td><td>Incorrect</td>
+          <td>99.5%</td><td>392.2</td>
+          <td></td></tr><tr data-class="light_bulb" data-result="incorrect">
+          <td>T0225</td><td><a href="thumbnails/T0225.jpg"><img loading="lazy" src="thumbnails/T0225.jpg" alt="test image"></a><small>light_bulb/light_bulb_00175_ca8a1aa7.jpg</small></td>
+          <td>light_bulb</td><td>trash</td><td>Incorrect</td>
+          <td>97.6%</td><td>347.2</td>
+          <td></td></tr><tr data-class="light_bulb" data-result="incorrect">
+          <td>T0226</td><td><a href="thumbnails/T0226.jpg"><img loading="lazy" src="thumbnails/T0226.jpg" alt="test image"></a><small>light_bulb/light_bulb_00176_05c1cd54.jpg</small></td>
+          <td>light_bulb</td><td>trash</td><td>Incorrect</td>
+          <td>100.0%</td><td>733.1</td>
+          <td></td></tr><tr data-class="light_bulb" data-result="incorrect">
+          <td>T0227</td><td><a href="thumbnails/T0227.jpg"><img loading="lazy" src="thumbnails/T0227.jpg" alt="test image"></a><small>light_bulb/light_bulb_00177_1ccae707.jpg</small></td>
+          <td>light_bulb</td><td>electronics</td><td>Incorrect</td>
+          <td>42.5%</td><td>318.0</td>
+          <td></td></tr><tr data-class="light_bulb" data-result="incorrect">
+          <td>T0228</td><td><a href="thumbnails/T0228.jpg"><img loading="lazy" src="thumbnails/T0228.jpg" alt="test image"></a><small>light_bulb/light_bulb_00178_4a1f7244.jpg</small></td>
+          <td>light_bulb</td><td>trash</td><td>Incorrect</td>
+          <td>58.0%</td><td>531.7</td>
+          <td></td></tr><tr data-class="light_bulb" data-result="incorrect">
+          <td>T0229</td><td><a href="thumbnails/T0229.jpg"><img loading="lazy" src="thumbnails/T0229.jpg" alt="test image"></a><small>light_bulb/light_bulb_00179_c7fb22ae.jpg</small></td>
+          <td>light_bulb</td><td>trash</td><td>Incorrect</td>
+          <td>56.4%</td><td>475.7</td>
+          <td></td></tr><tr data-class="light_bulb" data-result="incorrect">
+          <td>T0230</td><td><a href="thumbnails/T0230.jpg"><img loading="lazy" src="thumbnails/T0230.jpg" alt="test image"></a><small>light_bulb/light_bulb_00180_aeddd1fd.jpg</small></td>
+          <td>light_bulb</td><td>trash</td><td>Incorrect</td>
+          <td>98.9%</td><td>362.1</td>
+          <td></td></tr><tr data-class="light_bulb" data-result="incorrect">
+          <td>T0231</td><td><a href="thumbnails/T0231.jpg"><img loading="lazy" src="thumbnails/T0231.jpg" alt="test image"></a><small>light_bulb/light_bulb_00181_cc2fa3f5.jpg</small></td>
+          <td>light_bulb</td><td>electronics</td><td>Incorrect</td>
+          <td>47.5%</td><td>340.2</td>
+          <td></td></tr><tr data-class="light_bulb" data-result="incorrect">
+          <td>T0232</td><td><a href="thumbnails/T0232.jpg"><img loading="lazy" src="thumbnails/T0232.jpg" alt="test image"></a><small>light_bulb/light_bulb_00182_fbd63190.jpg</small></td>
+          <td>light_bulb</td><td>trash</td><td>Incorrect</td>
+          <td>57.1%</td><td>312.4</td>
+          <td></td></tr><tr data-class="light_bulb" data-result="incorrect">
+          <td>T0233</td><td><a href="thumbnails/T0233.jpg"><img loading="lazy" src="thumbnails/T0233.jpg" alt="test image"></a><small>light_bulb/light_bulb_00183_c62aff66.jpg</small></td>
+          <td>light_bulb</td><td>cardboard</td><td>Incorrect</td>
+          <td>81.5%</td><td>289.5</td>
+          <td></td></tr><tr data-class="light_bulb" data-result="incorrect">
+          <td>T0234</td><td><a href="thumbnails/T0234.jpg"><img loading="lazy" src="thumbnails/T0234.jpg" alt="test image"></a><small>light_bulb/light_bulb_00184_605e38c3.jpg</small></td>
+          <td>light_bulb</td><td>trash</td><td>Incorrect</td>
+          <td>93.0%</td><td>420.4</td>
+          <td></td></tr><tr data-class="light_bulb" data-result="incorrect">
+          <td>T0235</td><td><a href="thumbnails/T0235.jpg"><img loading="lazy" src="thumbnails/T0235.jpg" alt="test image"></a><small>light_bulb/light_bulb_00185_605f0e8a.jpg</small></td>
+          <td>light_bulb</td><td>trash</td><td>Incorrect</td>
+          <td>99.1%</td><td>608.5</td>
+          <td></td></tr><tr data-class="light_bulb" data-result="incorrect">
+          <td>T0236</td><td><a href="thumbnails/T0236.jpg"><img loading="lazy" src="thumbnails/T0236.jpg" alt="test image"></a><small>light_bulb/light_bulb_00186_a385186f.jpg</small></td>
+          <td>light_bulb</td><td>trash</td><td>Incorrect</td>
+          <td>51.4%</td><td>568.8</td>
+          <td></td></tr><tr data-class="light_bulb" data-result="incorrect">
+          <td>T0237</td><td><a href="thumbnails/T0237.jpg"><img loading="lazy" src="thumbnails/T0237.jpg" alt="test image"></a><small>light_bulb/light_bulb_00187_95532059.jpg</small></td>
+          <td>light_bulb</td><td>paper</td><td>Incorrect</td>
+          <td>91.4%</td><td>216.2</td>
+          <td></td></tr><tr data-class="light_bulb" data-result="incorrect">
+          <td>T0238</td><td><a href="thumbnails/T0238.jpg"><img loading="lazy" src="thumbnails/T0238.jpg" alt="test image"></a><small>light_bulb/light_bulb_00188_13bb2d93.jpg</small></td>
+          <td>light_bulb</td><td>glass</td><td>Incorrect</td>
+          <td>97.5%</td><td>262.5</td>
+          <td></td></tr><tr data-class="light_bulb" data-result="incorrect">
+          <td>T0239</td><td><a href="thumbnails/T0239.jpg"><img loading="lazy" src="thumbnails/T0239.jpg" alt="test image"></a><small>light_bulb/light_bulb_00189_4fe5a73e.jpg</small></td>
+          <td>light_bulb</td><td>trash</td><td>Incorrect</td>
+          <td>79.3%</td><td>301.6</td>
+          <td></td></tr><tr data-class="light_bulb" data-result="incorrect">
+          <td>T0240</td><td><a href="thumbnails/T0240.jpg"><img loading="lazy" src="thumbnails/T0240.jpg" alt="test image"></a><small>light_bulb/light_bulb_00190_dd03c99b.jpg</small></td>
+          <td>light_bulb</td><td>trash</td><td>Incorrect</td>
+          <td>98.8%</td><td>286.0</td>
+          <td></td></tr><tr data-class="light_bulb" data-result="incorrect">
+          <td>T0241</td><td><a href="thumbnails/T0241.jpg"><img loading="lazy" src="thumbnails/T0241.jpg" alt="test image"></a><small>light_bulb/light_bulb_00191_c16797a7.jpg</small></td>
+          <td>light_bulb</td><td>glass</td><td>Incorrect</td>
+          <td>99.4%</td><td>243.7</td>
+          <td></td></tr><tr data-class="light_bulb" data-result="incorrect">
+          <td>T0242</td><td><a href="thumbnails/T0242.jpg"><img loading="lazy" src="thumbnails/T0242.jpg" alt="test image"></a><small>light_bulb/light_bulb_00192_a205bbe9.jpg</small></td>
+          <td>light_bulb</td><td>glass</td><td>Incorrect</td>
+          <td>96.4%</td><td>278.9</td>
+          <td></td></tr><tr data-class="light_bulb" data-result="incorrect">
+          <td>T0243</td><td><a href="thumbnails/T0243.jpg"><img loading="lazy" src="thumbnails/T0243.jpg" alt="test image"></a><small>light_bulb/light_bulb_00193_39edafc6.jpg</small></td>
+          <td>light_bulb</td><td>trash</td><td>Incorrect</td>
+          <td>94.2%</td><td>347.6</td>
+          <td></td></tr><tr data-class="light_bulb" data-result="incorrect">
+          <td>T0244</td><td><a href="thumbnails/T0244.jpg"><img loading="lazy" src="thumbnails/T0244.jpg" alt="test image"></a><small>light_bulb/light_bulb_00194_1ebd974b.jpg</small></td>
+          <td>light_bulb</td><td>trash</td><td>Incorrect</td>
+          <td>82.1%</td><td>326.3</td>
+          <td></td></tr><tr data-class="light_bulb" data-result="incorrect">
+          <td>T0245</td><td><a href="thumbnails/T0245.jpg"><img loading="lazy" src="thumbnails/T0245.jpg" alt="test image"></a><small>light_bulb/light_bulb_00195_54f4e5b4.jpg</small></td>
+          <td>light_bulb</td><td>electronics</td><td>Incorrect</td>
+          <td>42.2%</td><td>333.1</td>
+          <td></td></tr><tr data-class="light_bulb" data-result="incorrect">
+          <td>T0246</td><td><a href="thumbnails/T0246.jpg"><img loading="lazy" src="thumbnails/T0246.jpg" alt="test image"></a><small>light_bulb/light_bulb_00196_5e1189f2.jpg</small></td>
+          <td>light_bulb</td><td>trash</td><td>Incorrect</td>
+          <td>94.5%</td><td>281.4</td>
+          <td></td></tr><tr data-class="light_bulb" data-result="incorrect">
+          <td>T0247</td><td><a href="thumbnails/T0247.jpg"><img loading="lazy" src="thumbnails/T0247.jpg" alt="test image"></a><small>light_bulb/light_bulb_00197_3220c495.jpg</small></td>
+          <td>light_bulb</td><td>trash</td><td>Incorrect</td>
+          <td>99.6%</td><td>402.5</td>
+          <td></td></tr><tr data-class="light_bulb" data-result="incorrect">
+          <td>T0248</td><td><a href="thumbnails/T0248.jpg"><img loading="lazy" src="thumbnails/T0248.jpg" alt="test image"></a><small>light_bulb/light_bulb_00198_44913d1d.jpg</small></td>
+          <td>light_bulb</td><td>trash</td><td>Incorrect</td>
+          <td>91.2%</td><td>314.1</td>
+          <td></td></tr><tr data-class="light_bulb" data-result="incorrect">
+          <td>T0249</td><td><a href="thumbnails/T0249.jpg"><img loading="lazy" src="thumbnails/T0249.jpg" alt="test image"></a><small>light_bulb/light_bulb_00199_be1f47a5.jpg</small></td>
+          <td>light_bulb</td><td>glass</td><td>Incorrect</td>
+          <td>100.0%</td><td>136.3</td>
+          <td></td></tr><tr data-class="light_bulb" data-result="incorrect">
+          <td>T0250</td><td><a href="thumbnails/T0250.jpg"><img loading="lazy" src="thumbnails/T0250.jpg" alt="test image"></a><small>light_bulb/light_bulb_00200_6513b63c.jpg</small></td>
+          <td>light_bulb</td><td>trash</td><td>Incorrect</td>
+          <td>99.9%</td><td>740.6</td>
+          <td></td></tr><tr data-class="paper" data-result="correct">
+          <td>T0251</td><td><a href="thumbnails/T0251.jpg"><img loading="lazy" src="thumbnails/T0251.jpg" alt="test image"></a><small>paper/paper_00251_f85b0b28.jpg</small></td>
+          <td>paper</td><td>paper</td><td>Correct</td>
+          <td>51.1%</td><td>169.8</td>
+          <td></td></tr><tr data-class="paper" data-result="incorrect">
+          <td>T0252</td><td><a href="thumbnails/T0252.jpg"><img loading="lazy" src="thumbnails/T0252.jpg" alt="test image"></a><small>paper/paper_00252_b6633679.jpg</small></td>
+          <td>paper</td><td>cardboard</td><td>Incorrect</td>
+          <td>97.4%</td><td>144.8</td>
+          <td></td></tr><tr data-class="paper" data-result="correct">
+          <td>T0253</td><td><a href="thumbnails/T0253.jpg"><img loading="lazy" src="thumbnails/T0253.jpg" alt="test image"></a><small>paper/paper_00253_90c8e398.jpg</small></td>
+          <td>paper</td><td>paper</td><td>Correct</td>
+          <td>99.8%</td><td>249.5</td>
+          <td></td></tr><tr data-class="paper" data-result="incorrect">
+          <td>T0254</td><td><a href="thumbnails/T0254.jpg"><img loading="lazy" src="thumbnails/T0254.jpg" alt="test image"></a><small>paper/paper_00254_0e4fe518.jpg</small></td>
+          <td>paper</td><td>cardboard</td><td>Incorrect</td>
+          <td>78.3%</td><td>193.2</td>
+          <td></td></tr><tr data-class="paper" data-result="correct">
+          <td>T0255</td><td><a href="thumbnails/T0255.jpg"><img loading="lazy" src="thumbnails/T0255.jpg" alt="test image"></a><small>paper/paper_00255_c9ce5114.jpg</small></td>
+          <td>paper</td><td>paper</td><td>Correct</td>
+          <td>100.0%</td><td>220.8</td>
+          <td></td></tr><tr data-class="paper" data-result="correct">
+          <td>T0256</td><td><a href="thumbnails/T0256.jpg"><img loading="lazy" src="thumbnails/T0256.jpg" alt="test image"></a><small>paper/paper_00256_64541780.jpg</small></td>
+          <td>paper</td><td>paper</td><td>Correct</td>
+          <td>100.0%</td><td>130.8</td>
+          <td></td></tr><tr data-class="paper" data-result="incorrect">
+          <td>T0257</td><td><a href="thumbnails/T0257.jpg"><img loading="lazy" src="thumbnails/T0257.jpg" alt="test image"></a><small>paper/paper_00257_6cf26c88.jpg</small></td>
+          <td>paper</td><td>cardboard</td><td>Incorrect</td>
+          <td>99.5%</td><td>191.6</td>
+          <td></td></tr><tr data-class="paper" data-result="correct">
+          <td>T0258</td><td><a href="thumbnails/T0258.jpg"><img loading="lazy" src="thumbnails/T0258.jpg" alt="test image"></a><small>paper/paper_00258_fd9888b3.jpg</small></td>
+          <td>paper</td><td>paper</td><td>Correct</td>
+          <td>100.0%</td><td>131.4</td>
+          <td></td></tr><tr data-class="paper" data-result="correct">
+          <td>T0259</td><td><a href="thumbnails/T0259.jpg"><img loading="lazy" src="thumbnails/T0259.jpg" alt="test image"></a><small>paper/paper_00259_b230a83d.jpg</small></td>
+          <td>paper</td><td>paper</td><td>Correct</td>
+          <td>99.9%</td><td>293.7</td>
+          <td></td></tr><tr data-class="paper" data-result="incorrect">
+          <td>T0260</td><td><a href="thumbnails/T0260.jpg"><img loading="lazy" src="thumbnails/T0260.jpg" alt="test image"></a><small>paper/paper_00260_3a2f8348.jpg</small></td>
+          <td>paper</td><td>electronics</td><td>Incorrect</td>
+          <td>96.0%</td><td>312.9</td>
+          <td></td></tr><tr data-class="paper" data-result="correct">
+          <td>T0261</td><td><a href="thumbnails/T0261.jpg"><img loading="lazy" src="thumbnails/T0261.jpg" alt="test image"></a><small>paper/paper_00261_544d8342.jpg</small></td>
+          <td>paper</td><td>paper</td><td>Correct</td>
+          <td>98.1%</td><td>145.6</td>
+          <td></td></tr><tr data-class="paper" data-result="incorrect">
+          <td>T0262</td><td><a href="thumbnails/T0262.jpg"><img loading="lazy" src="thumbnails/T0262.jpg" alt="test image"></a><small>paper/paper_00262_0741f911.jpg</small></td>
+          <td>paper</td><td>cardboard</td><td>Incorrect</td>
+          <td>99.1%</td><td>117.8</td>
+          <td></td></tr><tr data-class="paper" data-result="correct">
+          <td>T0263</td><td><a href="thumbnails/T0263.jpg"><img loading="lazy" src="thumbnails/T0263.jpg" alt="test image"></a><small>paper/paper_00263_d65c0c84.jpg</small></td>
+          <td>paper</td><td>paper</td><td>Correct</td>
+          <td>100.0%</td><td>159.1</td>
+          <td></td></tr><tr data-class="paper" data-result="correct">
+          <td>T0264</td><td><a href="thumbnails/T0264.jpg"><img loading="lazy" src="thumbnails/T0264.jpg" alt="test image"></a><small>paper/paper_00264_c8a081c8.jpg</small></td>
+          <td>paper</td><td>paper</td><td>Correct</td>
+          <td>92.1%</td><td>145.2</td>
+          <td></td></tr><tr data-class="paper" data-result="correct">
+          <td>T0265</td><td><a href="thumbnails/T0265.jpg"><img loading="lazy" src="thumbnails/T0265.jpg" alt="test image"></a><small>paper/paper_00265_a396cc8a.jpg</small></td>
+          <td>paper</td><td>paper</td><td>Correct</td>
+          <td>93.2%</td><td>146.2</td>
+          <td></td></tr><tr data-class="paper" data-result="correct">
+          <td>T0266</td><td><a href="thumbnails/T0266.jpg"><img loading="lazy" src="thumbnails/T0266.jpg" alt="test image"></a><small>paper/paper_00266_1b245a78.jpg</small></td>
+          <td>paper</td><td>paper</td><td>Correct</td>
+          <td>100.0%</td><td>138.7</td>
+          <td></td></tr><tr data-class="paper" data-result="correct">
+          <td>T0267</td><td><a href="thumbnails/T0267.jpg"><img loading="lazy" src="thumbnails/T0267.jpg" alt="test image"></a><small>paper/paper_00267_05395102.jpg</small></td>
+          <td>paper</td><td>paper</td><td>Correct</td>
+          <td>60.4%</td><td>133.3</td>
+          <td></td></tr><tr data-class="paper" data-result="correct">
+          <td>T0268</td><td><a href="thumbnails/T0268.jpg"><img loading="lazy" src="thumbnails/T0268.jpg" alt="test image"></a><small>paper/paper_00268_4fc7e7aa.jpg</small></td>
+          <td>paper</td><td>paper</td><td>Correct</td>
+          <td>100.0%</td><td>133.5</td>
+          <td></td></tr><tr data-class="paper" data-result="correct">
+          <td>T0269</td><td><a href="thumbnails/T0269.jpg"><img loading="lazy" src="thumbnails/T0269.jpg" alt="test image"></a><small>paper/paper_00269_db7fc656.jpg</small></td>
+          <td>paper</td><td>paper</td><td>Correct</td>
+          <td>99.4%</td><td>168.3</td>
+          <td></td></tr><tr data-class="paper" data-result="correct">
+          <td>T0270</td><td><a href="thumbnails/T0270.jpg"><img loading="lazy" src="thumbnails/T0270.jpg" alt="test image"></a><small>paper/paper_00270_5d05d1b2.jpg</small></td>
+          <td>paper</td><td>paper</td><td>Correct</td>
+          <td>100.0%</td><td>186.3</td>
+          <td></td></tr><tr data-class="paper" data-result="correct">
+          <td>T0271</td><td><a href="thumbnails/T0271.jpg"><img loading="lazy" src="thumbnails/T0271.jpg" alt="test image"></a><small>paper/paper_00271_552c133a.jpg</small></td>
+          <td>paper</td><td>paper</td><td>Correct</td>
+          <td>63.7%</td><td>149.1</td>
+          <td></td></tr><tr data-class="paper" data-result="correct">
+          <td>T0272</td><td><a href="thumbnails/T0272.jpg"><img loading="lazy" src="thumbnails/T0272.jpg" alt="test image"></a><small>paper/paper_00272_934b22a7.jpg</small></td>
+          <td>paper</td><td>paper</td><td>Correct</td>
+          <td>98.0%</td><td>246.5</td>
+          <td></td></tr><tr data-class="paper" data-result="correct">
+          <td>T0273</td><td><a href="thumbnails/T0273.jpg"><img loading="lazy" src="thumbnails/T0273.jpg" alt="test image"></a><small>paper/paper_00273_9a784a34.jpg</small></td>
+          <td>paper</td><td>paper</td><td>Correct</td>
+          <td>100.0%</td><td>157.4</td>
+          <td></td></tr><tr data-class="paper" data-result="correct">
+          <td>T0274</td><td><a href="thumbnails/T0274.jpg"><img loading="lazy" src="thumbnails/T0274.jpg" alt="test image"></a><small>paper/paper_00274_1e6d8512.jpg</small></td>
+          <td>paper</td><td>paper</td><td>Correct</td>
+          <td>69.6%</td><td>135.0</td>
+          <td></td></tr><tr data-class="paper" data-result="correct">
+          <td>T0275</td><td><a href="thumbnails/T0275.jpg"><img loading="lazy" src="thumbnails/T0275.jpg" alt="test image"></a><small>paper/paper_00275_102b069f.jpg</small></td>
+          <td>paper</td><td>paper</td><td>Correct</td>
+          <td>97.2%</td><td>200.9</td>
+          <td></td></tr><tr data-class="paper" data-result="correct">
+          <td>T0276</td><td><a href="thumbnails/T0276.jpg"><img loading="lazy" src="thumbnails/T0276.jpg" alt="test image"></a><small>paper/paper_00276_350f8303.jpg</small></td>
+          <td>paper</td><td>paper</td><td>Correct</td>
+          <td>99.5%</td><td>133.4</td>
+          <td></td></tr><tr data-class="paper" data-result="incorrect">
+          <td>T0277</td><td><a href="thumbnails/T0277.jpg"><img loading="lazy" src="thumbnails/T0277.jpg" alt="test image"></a><small>paper/paper_00277_603262de.jpg</small></td>
+          <td>paper</td><td>trash</td><td>Incorrect</td>
+          <td>70.1%</td><td>205.6</td>
+          <td></td></tr><tr data-class="paper" data-result="correct">
+          <td>T0278</td><td><a href="thumbnails/T0278.jpg"><img loading="lazy" src="thumbnails/T0278.jpg" alt="test image"></a><small>paper/paper_00278_638f13a2.jpg</small></td>
+          <td>paper</td><td>paper</td><td>Correct</td>
+          <td>99.4%</td><td>148.5</td>
+          <td></td></tr><tr data-class="paper" data-result="correct">
+          <td>T0279</td><td><a href="thumbnails/T0279.jpg"><img loading="lazy" src="thumbnails/T0279.jpg" alt="test image"></a><small>paper/paper_00279_e1b36316.jpg</small></td>
+          <td>paper</td><td>paper</td><td>Correct</td>
+          <td>97.7%</td><td>182.2</td>
+          <td></td></tr><tr data-class="paper" data-result="incorrect">
+          <td>T0280</td><td><a href="thumbnails/T0280.jpg"><img loading="lazy" src="thumbnails/T0280.jpg" alt="test image"></a><small>paper/paper_00280_110f1dbe.jpg</small></td>
+          <td>paper</td><td>cardboard</td><td>Incorrect</td>
+          <td>68.5%</td><td>312.4</td>
+          <td></td></tr><tr data-class="paper" data-result="incorrect">
+          <td>T0281</td><td><a href="thumbnails/T0281.jpg"><img loading="lazy" src="thumbnails/T0281.jpg" alt="test image"></a><small>paper/paper_00281_2dfaf142.jpg</small></td>
+          <td>paper</td><td>trash</td><td>Incorrect</td>
+          <td>91.4%</td><td>228.3</td>
+          <td></td></tr><tr data-class="paper" data-result="correct">
+          <td>T0282</td><td><a href="thumbnails/T0282.jpg"><img loading="lazy" src="thumbnails/T0282.jpg" alt="test image"></a><small>paper/paper_00282_77dbf8e1.jpg</small></td>
+          <td>paper</td><td>paper</td><td>Correct</td>
+          <td>98.9%</td><td>138.9</td>
+          <td></td></tr><tr data-class="paper" data-result="correct">
+          <td>T0283</td><td><a href="thumbnails/T0283.jpg"><img loading="lazy" src="thumbnails/T0283.jpg" alt="test image"></a><small>paper/paper_00283_3defa2c5.jpg</small></td>
+          <td>paper</td><td>paper</td><td>Correct</td>
+          <td>98.8%</td><td>147.0</td>
+          <td></td></tr><tr data-class="paper" data-result="correct">
+          <td>T0284</td><td><a href="thumbnails/T0284.jpg"><img loading="lazy" src="thumbnails/T0284.jpg" alt="test image"></a><small>paper/paper_00284_a4abe2c3.jpg</small></td>
+          <td>paper</td><td>paper</td><td>Correct</td>
+          <td>99.9%</td><td>316.0</td>
+          <td></td></tr><tr data-class="paper" data-result="incorrect">
+          <td>T0285</td><td><a href="thumbnails/T0285.jpg"><img loading="lazy" src="thumbnails/T0285.jpg" alt="test image"></a><small>paper/paper_00285_7ffedb1e.jpg</small></td>
+          <td>paper</td><td>cardboard</td><td>Incorrect</td>
+          <td>99.0%</td><td>140.6</td>
+          <td></td></tr><tr data-class="paper" data-result="correct">
+          <td>T0286</td><td><a href="thumbnails/T0286.jpg"><img loading="lazy" src="thumbnails/T0286.jpg" alt="test image"></a><small>paper/paper_00286_72abc319.jpg</small></td>
+          <td>paper</td><td>paper</td><td>Correct</td>
+          <td>93.0%</td><td>130.6</td>
+          <td></td></tr><tr data-class="paper" data-result="correct">
+          <td>T0287</td><td><a href="thumbnails/T0287.jpg"><img loading="lazy" src="thumbnails/T0287.jpg" alt="test image"></a><small>paper/paper_00287_0ad42c6e.jpg</small></td>
+          <td>paper</td><td>paper</td><td>Correct</td>
+          <td>99.1%</td><td>129.1</td>
+          <td></td></tr><tr data-class="paper" data-result="correct">
+          <td>T0288</td><td><a href="thumbnails/T0288.jpg"><img loading="lazy" src="thumbnails/T0288.jpg" alt="test image"></a><small>paper/paper_00288_673b8b74.jpg</small></td>
+          <td>paper</td><td>paper</td><td>Correct</td>
+          <td>95.0%</td><td>385.2</td>
+          <td></td></tr><tr data-class="paper" data-result="correct">
+          <td>T0289</td><td><a href="thumbnails/T0289.jpg"><img loading="lazy" src="thumbnails/T0289.jpg" alt="test image"></a><small>paper/paper_00289_0281a757.jpg</small></td>
+          <td>paper</td><td>paper</td><td>Correct</td>
+          <td>100.0%</td><td>145.6</td>
+          <td></td></tr><tr data-class="paper" data-result="correct">
+          <td>T0290</td><td><a href="thumbnails/T0290.jpg"><img loading="lazy" src="thumbnails/T0290.jpg" alt="test image"></a><small>paper/paper_00290_c5714489.jpg</small></td>
+          <td>paper</td><td>paper</td><td>Correct</td>
+          <td>90.3%</td><td>150.7</td>
+          <td></td></tr><tr data-class="paper" data-result="correct">
+          <td>T0291</td><td><a href="thumbnails/T0291.jpg"><img loading="lazy" src="thumbnails/T0291.jpg" alt="test image"></a><small>paper/paper_00291_1286d16c.jpg</small></td>
+          <td>paper</td><td>paper</td><td>Correct</td>
+          <td>99.5%</td><td>144.4</td>
+          <td></td></tr><tr data-class="paper" data-result="correct">
+          <td>T0292</td><td><a href="thumbnails/T0292.jpg"><img loading="lazy" src="thumbnails/T0292.jpg" alt="test image"></a><small>paper/paper_00292_5d3ed177.jpg</small></td>
+          <td>paper</td><td>paper</td><td>Correct</td>
+          <td>100.0%</td><td>139.6</td>
+          <td></td></tr><tr data-class="paper" data-result="correct">
+          <td>T0293</td><td><a href="thumbnails/T0293.jpg"><img loading="lazy" src="thumbnails/T0293.jpg" alt="test image"></a><small>paper/paper_00293_fdd7a91b.jpg</small></td>
+          <td>paper</td><td>paper</td><td>Correct</td>
+          <td>63.4%</td><td>128.1</td>
+          <td></td></tr><tr data-class="paper" data-result="correct">
+          <td>T0294</td><td><a href="thumbnails/T0294.jpg"><img loading="lazy" src="thumbnails/T0294.jpg" alt="test image"></a><small>paper/paper_00294_a0e1404a.jpg</small></td>
+          <td>paper</td><td>paper</td><td>Correct</td>
+          <td>95.6%</td><td>365.6</td>
+          <td></td></tr><tr data-class="paper" data-result="correct">
+          <td>T0295</td><td><a href="thumbnails/T0295.jpg"><img loading="lazy" src="thumbnails/T0295.jpg" alt="test image"></a><small>paper/paper_00295_2464bbb8.jpg</small></td>
+          <td>paper</td><td>paper</td><td>Correct</td>
+          <td>97.4%</td><td>157.5</td>
+          <td></td></tr><tr data-class="paper" data-result="correct">
+          <td>T0296</td><td><a href="thumbnails/T0296.jpg"><img loading="lazy" src="thumbnails/T0296.jpg" alt="test image"></a><small>paper/paper_00296_e9ac0a96.jpg</small></td>
+          <td>paper</td><td>paper</td><td>Correct</td>
+          <td>57.8%</td><td>126.2</td>
+          <td></td></tr><tr data-class="paper" data-result="correct">
+          <td>T0297</td><td><a href="thumbnails/T0297.jpg"><img loading="lazy" src="thumbnails/T0297.jpg" alt="test image"></a><small>paper/paper_00297_6facc44d.jpg</small></td>
+          <td>paper</td><td>paper</td><td>Correct</td>
+          <td>92.8%</td><td>139.0</td>
+          <td></td></tr><tr data-class="paper" data-result="correct">
+          <td>T0298</td><td><a href="thumbnails/T0298.jpg"><img loading="lazy" src="thumbnails/T0298.jpg" alt="test image"></a><small>paper/paper_00298_27740e21.jpg</small></td>
+          <td>paper</td><td>paper</td><td>Correct</td>
+          <td>99.0%</td><td>165.6</td>
+          <td></td></tr><tr data-class="paper" data-result="correct">
+          <td>T0299</td><td><a href="thumbnails/T0299.jpg"><img loading="lazy" src="thumbnails/T0299.jpg" alt="test image"></a><small>paper/paper_00299_05bb8aec.jpg</small></td>
+          <td>paper</td><td>paper</td><td>Correct</td>
+          <td>62.9%</td><td>144.8</td>
+          <td></td></tr><tr data-class="paper" data-result="incorrect">
+          <td>T0300</td><td><a href="thumbnails/T0300.jpg"><img loading="lazy" src="thumbnails/T0300.jpg" alt="test image"></a><small>paper/paper_00300_fa5753d1.jpg</small></td>
+          <td>paper</td><td>electronics</td><td>Incorrect</td>
+          <td>47.4%</td><td>213.9</td>
+          <td></td></tr><tr data-class="plastic_bag" data-result="incorrect">
+          <td>T0301</td><td><a href="thumbnails/T0301.jpg"><img loading="lazy" src="thumbnails/T0301.jpg" alt="test image"></a><small>plastic_bag/plastic_bag_00351_72b29b27.jpg</small></td>
+          <td>plastic_bag</td><td>trash</td><td>Incorrect</td>
+          <td>60.0%</td><td>133.7</td>
+          <td></td></tr><tr data-class="plastic_bag" data-result="incorrect">
+          <td>T0302</td><td><a href="thumbnails/T0302.jpg"><img loading="lazy" src="thumbnails/T0302.jpg" alt="test image"></a><small>plastic_bag/plastic_bag_00352_28f104a0.jpg</small></td>
+          <td>plastic_bag</td><td>cardboard</td><td>Incorrect</td>
+          <td>79.6%</td><td>158.1</td>
+          <td></td></tr><tr data-class="plastic_bag" data-result="incorrect">
+          <td>T0303</td><td><a href="thumbnails/T0303.jpg"><img loading="lazy" src="thumbnails/T0303.jpg" alt="test image"></a><small>plastic_bag/plastic_bag_00353_632262bd.jpg</small></td>
+          <td>plastic_bag</td><td>cardboard</td><td>Incorrect</td>
+          <td>49.8%</td><td>176.4</td>
+          <td></td></tr><tr data-class="plastic_bag" data-result="incorrect">
+          <td>T0304</td><td><a href="thumbnails/T0304.jpg"><img loading="lazy" src="thumbnails/T0304.jpg" alt="test image"></a><small>plastic_bag/plastic_bag_00354_524a466d.jpg</small></td>
+          <td>plastic_bag</td><td>trash</td><td>Incorrect</td>
+          <td>99.2%</td><td>279.4</td>
+          <td></td></tr><tr data-class="plastic_bag" data-result="incorrect">
+          <td>T0305</td><td><a href="thumbnails/T0305.jpg"><img loading="lazy" src="thumbnails/T0305.jpg" alt="test image"></a><small>plastic_bag/plastic_bag_00355_d98a5b9a.jpg</small></td>
+          <td>plastic_bag</td><td>trash</td><td>Incorrect</td>
+          <td>99.0%</td><td>178.5</td>
+          <td></td></tr><tr data-class="plastic_bag" data-result="incorrect">
+          <td>T0306</td><td><a href="thumbnails/T0306.jpg"><img loading="lazy" src="thumbnails/T0306.jpg" alt="test image"></a><small>plastic_bag/plastic_bag_00356_a685eb95.jpg</small></td>
+          <td>plastic_bag</td><td>trash</td><td>Incorrect</td>
+          <td>60.1%</td><td>144.1</td>
+          <td></td></tr><tr data-class="plastic_bag" data-result="incorrect">
+          <td>T0307</td><td><a href="thumbnails/T0307.jpg"><img loading="lazy" src="thumbnails/T0307.jpg" alt="test image"></a><small>plastic_bag/plastic_bag_00357_0f61158a.jpg</small></td>
+          <td>plastic_bag</td><td>trash</td><td>Incorrect</td>
+          <td>79.0%</td><td>268.7</td>
+          <td></td></tr><tr data-class="plastic_bag" data-result="incorrect">
+          <td>T0308</td><td><a href="thumbnails/T0308.jpg"><img loading="lazy" src="thumbnails/T0308.jpg" alt="test image"></a><small>plastic_bag/plastic_bag_00358_dfc54422.jpg</small></td>
+          <td>plastic_bag</td><td>trash</td><td>Incorrect</td>
+          <td>99.5%</td><td>300.8</td>
+          <td></td></tr><tr data-class="plastic_bag" data-result="incorrect">
+          <td>T0309</td><td><a href="thumbnails/T0309.jpg"><img loading="lazy" src="thumbnails/T0309.jpg" alt="test image"></a><small>plastic_bag/plastic_bag_00359_6abaa37a.jpg</small></td>
+          <td>plastic_bag</td><td>paper</td><td>Incorrect</td>
+          <td>51.6%</td><td>235.1</td>
+          <td></td></tr><tr data-class="plastic_bag" data-result="incorrect">
+          <td>T0310</td><td><a href="thumbnails/T0310.jpg"><img loading="lazy" src="thumbnails/T0310.jpg" alt="test image"></a><small>plastic_bag/plastic_bag_00360_028b8abb.jpg</small></td>
+          <td>plastic_bag</td><td>trash</td><td>Incorrect</td>
+          <td>97.4%</td><td>268.9</td>
+          <td></td></tr><tr data-class="plastic_bag" data-result="incorrect">
+          <td>T0311</td><td><a href="thumbnails/T0311.jpg"><img loading="lazy" src="thumbnails/T0311.jpg" alt="test image"></a><small>plastic_bag/plastic_bag_00361_d74b583a.jpg</small></td>
+          <td>plastic_bag</td><td>trash</td><td>Incorrect</td>
+          <td>87.2%</td><td>123.2</td>
+          <td></td></tr><tr data-class="plastic_bag" data-result="incorrect">
+          <td>T0312</td><td><a href="thumbnails/T0312.jpg"><img loading="lazy" src="thumbnails/T0312.jpg" alt="test image"></a><small>plastic_bag/plastic_bag_00362_6cdb0dcc.jpg</small></td>
+          <td>plastic_bag</td><td>trash</td><td>Incorrect</td>
+          <td>99.9%</td><td>246.5</td>
+          <td></td></tr><tr data-class="plastic_bag" data-result="incorrect">
+          <td>T0313</td><td><a href="thumbnails/T0313.jpg"><img loading="lazy" src="thumbnails/T0313.jpg" alt="test image"></a><small>plastic_bag/plastic_bag_00363_b32caf6b.jpg</small></td>
+          <td>plastic_bag</td><td>trash</td><td>Incorrect</td>
+          <td>94.3%</td><td>154.4</td>
+          <td></td></tr><tr data-class="plastic_bag" data-result="incorrect">
+          <td>T0314</td><td><a href="thumbnails/T0314.jpg"><img loading="lazy" src="thumbnails/T0314.jpg" alt="test image"></a><small>plastic_bag/plastic_bag_00364_ee6b8bd9.jpg</small></td>
+          <td>plastic_bag</td><td>trash</td><td>Incorrect</td>
+          <td>96.1%</td><td>292.2</td>
+          <td></td></tr><tr data-class="plastic_bag" data-result="incorrect">
+          <td>T0315</td><td><a href="thumbnails/T0315.jpg"><img loading="lazy" src="thumbnails/T0315.jpg" alt="test image"></a><small>plastic_bag/plastic_bag_00365_4ccce25c.jpg</small></td>
+          <td>plastic_bag</td><td>trash</td><td>Incorrect</td>
+          <td>99.9%</td><td>227.9</td>
+          <td></td></tr><tr data-class="plastic_bag" data-result="incorrect">
+          <td>T0316</td><td><a href="thumbnails/T0316.jpg"><img loading="lazy" src="thumbnails/T0316.jpg" alt="test image"></a><small>plastic_bag/plastic_bag_00366_59015742.jpg</small></td>
+          <td>plastic_bag</td><td>trash</td><td>Incorrect</td>
+          <td>99.9%</td><td>219.6</td>
+          <td></td></tr><tr data-class="plastic_bag" data-result="incorrect">
+          <td>T0317</td><td><a href="thumbnails/T0317.jpg"><img loading="lazy" src="thumbnails/T0317.jpg" alt="test image"></a><small>plastic_bag/plastic_bag_00367_d8cb3475.jpg</small></td>
+          <td>plastic_bag</td><td>paper</td><td>Incorrect</td>
+          <td>43.5%</td><td>164.8</td>
+          <td></td></tr><tr data-class="plastic_bag" data-result="incorrect">
+          <td>T0318</td><td><a href="thumbnails/T0318.jpg"><img loading="lazy" src="thumbnails/T0318.jpg" alt="test image"></a><small>plastic_bag/plastic_bag_00368_6cbdfabd.jpg</small></td>
+          <td>plastic_bag</td><td>paper</td><td>Incorrect</td>
+          <td>63.2%</td><td>136.7</td>
+          <td></td></tr><tr data-class="plastic_bag" data-result="incorrect">
+          <td>T0319</td><td><a href="thumbnails/T0319.jpg"><img loading="lazy" src="thumbnails/T0319.jpg" alt="test image"></a><small>plastic_bag/plastic_bag_00369_bd1dd6fb.jpg</small></td>
+          <td>plastic_bag</td><td>trash</td><td>Incorrect</td>
+          <td>95.9%</td><td>266.5</td>
+          <td></td></tr><tr data-class="plastic_bag" data-result="incorrect">
+          <td>T0320</td><td><a href="thumbnails/T0320.jpg"><img loading="lazy" src="thumbnails/T0320.jpg" alt="test image"></a><small>plastic_bag/plastic_bag_00370_8206d3bc.jpg</small></td>
+          <td>plastic_bag</td><td>trash</td><td>Incorrect</td>
+          <td>100.0%</td><td>194.0</td>
+          <td></td></tr><tr data-class="plastic_bag" data-result="incorrect">
+          <td>T0321</td><td><a href="thumbnails/T0321.jpg"><img loading="lazy" src="thumbnails/T0321.jpg" alt="test image"></a><small>plastic_bag/plastic_bag_00371_aa7e0ad5.jpg</small></td>
+          <td>plastic_bag</td><td>glass</td><td>Incorrect</td>
+          <td>82.7%</td><td>119.1</td>
+          <td></td></tr><tr data-class="plastic_bag" data-result="incorrect">
+          <td>T0322</td><td><a href="thumbnails/T0322.jpg"><img loading="lazy" src="thumbnails/T0322.jpg" alt="test image"></a><small>plastic_bag/plastic_bag_00372_8d0d0cbf.jpg</small></td>
+          <td>plastic_bag</td><td>paper</td><td>Incorrect</td>
+          <td>85.9%</td><td>215.5</td>
+          <td></td></tr><tr data-class="plastic_bag" data-result="incorrect">
+          <td>T0323</td><td><a href="thumbnails/T0323.jpg"><img loading="lazy" src="thumbnails/T0323.jpg" alt="test image"></a><small>plastic_bag/plastic_bag_00373_7c60c745.jpg</small></td>
+          <td>plastic_bag</td><td>trash</td><td>Incorrect</td>
+          <td>98.4%</td><td>236.1</td>
+          <td></td></tr><tr data-class="plastic_bag" data-result="incorrect">
+          <td>T0324</td><td><a href="thumbnails/T0324.jpg"><img loading="lazy" src="thumbnails/T0324.jpg" alt="test image"></a><small>plastic_bag/plastic_bag_00374_30b662c7.jpg</small></td>
+          <td>plastic_bag</td><td>paper</td><td>Incorrect</td>
+          <td>76.3%</td><td>273.4</td>
+          <td></td></tr><tr data-class="plastic_bag" data-result="incorrect">
+          <td>T0325</td><td><a href="thumbnails/T0325.jpg"><img loading="lazy" src="thumbnails/T0325.jpg" alt="test image"></a><small>plastic_bag/plastic_bag_00375_215ebd59.jpg</small></td>
+          <td>plastic_bag</td><td>paper</td><td>Incorrect</td>
+          <td>96.5%</td><td>194.2</td>
+          <td></td></tr><tr data-class="plastic_bag" data-result="incorrect">
+          <td>T0326</td><td><a href="thumbnails/T0326.jpg"><img loading="lazy" src="thumbnails/T0326.jpg" alt="test image"></a><small>plastic_bag/plastic_bag_00376_7487e63e.jpg</small></td>
+          <td>plastic_bag</td><td>trash</td><td>Incorrect</td>
+          <td>99.4%</td><td>220.1</td>
+          <td></td></tr><tr data-class="plastic_bag" data-result="incorrect">
+          <td>T0327</td><td><a href="thumbnails/T0327.jpg"><img loading="lazy" src="thumbnails/T0327.jpg" alt="test image"></a><small>plastic_bag/plastic_bag_00377_b5216850.jpg</small></td>
+          <td>plastic_bag</td><td>trash</td><td>Incorrect</td>
+          <td>98.6%</td><td>271.8</td>
+          <td></td></tr><tr data-class="plastic_bag" data-result="incorrect">
+          <td>T0328</td><td><a href="thumbnails/T0328.jpg"><img loading="lazy" src="thumbnails/T0328.jpg" alt="test image"></a><small>plastic_bag/plastic_bag_00378_69164899.jpg</small></td>
+          <td>plastic_bag</td><td>trash</td><td>Incorrect</td>
+          <td>87.6%</td><td>241.8</td>
+          <td></td></tr><tr data-class="plastic_bag" data-result="incorrect">
+          <td>T0329</td><td><a href="thumbnails/T0329.jpg"><img loading="lazy" src="thumbnails/T0329.jpg" alt="test image"></a><small>plastic_bag/plastic_bag_00379_c6a8f39d.jpg</small></td>
+          <td>plastic_bag</td><td>trash</td><td>Incorrect</td>
+          <td>88.1%</td><td>176.0</td>
+          <td></td></tr><tr data-class="plastic_bag" data-result="incorrect">
+          <td>T0330</td><td><a href="thumbnails/T0330.jpg"><img loading="lazy" src="thumbnails/T0330.jpg" alt="test image"></a><small>plastic_bag/plastic_bag_00380_43ece893.jpg</small></td>
+          <td>plastic_bag</td><td>cardboard</td><td>Incorrect</td>
+          <td>37.2%</td><td>213.5</td>
+          <td></td></tr><tr data-class="plastic_bag" data-result="incorrect">
+          <td>T0331</td><td><a href="thumbnails/T0331.jpg"><img loading="lazy" src="thumbnails/T0331.jpg" alt="test image"></a><small>plastic_bag/plastic_bag_00381_a80f432e.jpg</small></td>
+          <td>plastic_bag</td><td>trash</td><td>Incorrect</td>
+          <td>70.7%</td><td>134.1</td>
+          <td></td></tr><tr data-class="plastic_bag" data-result="incorrect">
+          <td>T0332</td><td><a href="thumbnails/T0332.jpg"><img loading="lazy" src="thumbnails/T0332.jpg" alt="test image"></a><small>plastic_bag/plastic_bag_00382_c75c1c88.jpg</small></td>
+          <td>plastic_bag</td><td>trash</td><td>Incorrect</td>
+          <td>80.3%</td><td>175.2</td>
+          <td></td></tr><tr data-class="plastic_bag" data-result="incorrect">
+          <td>T0333</td><td><a href="thumbnails/T0333.jpg"><img loading="lazy" src="thumbnails/T0333.jpg" alt="test image"></a><small>plastic_bag/plastic_bag_00383_014b301a.jpg</small></td>
+          <td>plastic_bag</td><td>trash</td><td>Incorrect</td>
+          <td>99.9%</td><td>250.0</td>
+          <td></td></tr><tr data-class="plastic_bag" data-result="incorrect">
+          <td>T0334</td><td><a href="thumbnails/T0334.jpg"><img loading="lazy" src="thumbnails/T0334.jpg" alt="test image"></a><small>plastic_bag/plastic_bag_00384_7936781f.jpg</small></td>
+          <td>plastic_bag</td><td>glass</td><td>Incorrect</td>
+          <td>56.8%</td><td>224.3</td>
+          <td></td></tr><tr data-class="plastic_bag" data-result="incorrect">
+          <td>T0335</td><td><a href="thumbnails/T0335.jpg"><img loading="lazy" src="thumbnails/T0335.jpg" alt="test image"></a><small>plastic_bag/plastic_bag_00385_ba6a02a4.jpg</small></td>
+          <td>plastic_bag</td><td>cardboard</td><td>Incorrect</td>
+          <td>57.6%</td><td>276.9</td>
+          <td></td></tr><tr data-class="plastic_bag" data-result="incorrect">
+          <td>T0336</td><td><a href="thumbnails/T0336.jpg"><img loading="lazy" src="thumbnails/T0336.jpg" alt="test image"></a><small>plastic_bag/plastic_bag_00386_0f8a83c9.jpg</small></td>
+          <td>plastic_bag</td><td>trash</td><td>Incorrect</td>
+          <td>100.0%</td><td>309.3</td>
+          <td></td></tr><tr data-class="plastic_bag" data-result="incorrect">
+          <td>T0337</td><td><a href="thumbnails/T0337.jpg"><img loading="lazy" src="thumbnails/T0337.jpg" alt="test image"></a><small>plastic_bag/plastic_bag_00387_894f15de.jpg</small></td>
+          <td>plastic_bag</td><td>trash</td><td>Incorrect</td>
+          <td>73.7%</td><td>258.3</td>
+          <td></td></tr><tr data-class="plastic_bag" data-result="incorrect">
+          <td>T0338</td><td><a href="thumbnails/T0338.jpg"><img loading="lazy" src="thumbnails/T0338.jpg" alt="test image"></a><small>plastic_bag/plastic_bag_00388_d98e000d.jpg</small></td>
+          <td>plastic_bag</td><td>cardboard</td><td>Incorrect</td>
+          <td>89.1%</td><td>271.8</td>
+          <td></td></tr><tr data-class="plastic_bag" data-result="incorrect">
+          <td>T0339</td><td><a href="thumbnails/T0339.jpg"><img loading="lazy" src="thumbnails/T0339.jpg" alt="test image"></a><small>plastic_bag/plastic_bag_00389_eac0d245.jpg</small></td>
+          <td>plastic_bag</td><td>paper</td><td>Incorrect</td>
+          <td>93.9%</td><td>122.6</td>
+          <td></td></tr><tr data-class="plastic_bag" data-result="incorrect">
+          <td>T0340</td><td><a href="thumbnails/T0340.jpg"><img loading="lazy" src="thumbnails/T0340.jpg" alt="test image"></a><small>plastic_bag/plastic_bag_00390_512562dc.jpg</small></td>
+          <td>plastic_bag</td><td>trash</td><td>Incorrect</td>
+          <td>100.0%</td><td>206.6</td>
+          <td></td></tr><tr data-class="plastic_bag" data-result="incorrect">
+          <td>T0341</td><td><a href="thumbnails/T0341.jpg"><img loading="lazy" src="thumbnails/T0341.jpg" alt="test image"></a><small>plastic_bag/plastic_bag_00391_15aae52a.jpg</small></td>
+          <td>plastic_bag</td><td>trash</td><td>Incorrect</td>
+          <td>95.2%</td><td>191.9</td>
+          <td></td></tr><tr data-class="plastic_bag" data-result="incorrect">
+          <td>T0342</td><td><a href="thumbnails/T0342.jpg"><img loading="lazy" src="thumbnails/T0342.jpg" alt="test image"></a><small>plastic_bag/plastic_bag_00392_10ac0a48.jpg</small></td>
+          <td>plastic_bag</td><td>trash</td><td>Incorrect</td>
+          <td>99.6%</td><td>340.9</td>
+          <td></td></tr><tr data-class="plastic_bag" data-result="incorrect">
+          <td>T0343</td><td><a href="thumbnails/T0343.jpg"><img loading="lazy" src="thumbnails/T0343.jpg" alt="test image"></a><small>plastic_bag/plastic_bag_00393_0d8eec34.jpg</small></td>
+          <td>plastic_bag</td><td>trash</td><td>Incorrect</td>
+          <td>58.5%</td><td>142.4</td>
+          <td></td></tr><tr data-class="plastic_bag" data-result="incorrect">
+          <td>T0344</td><td><a href="thumbnails/T0344.jpg"><img loading="lazy" src="thumbnails/T0344.jpg" alt="test image"></a><small>plastic_bag/plastic_bag_00394_8dbe9cf3.jpg</small></td>
+          <td>plastic_bag</td><td>trash</td><td>Incorrect</td>
+          <td>99.8%</td><td>337.9</td>
+          <td></td></tr><tr data-class="plastic_bag" data-result="incorrect">
+          <td>T0345</td><td><a href="thumbnails/T0345.jpg"><img loading="lazy" src="thumbnails/T0345.jpg" alt="test image"></a><small>plastic_bag/plastic_bag_00395_c71c3458.jpg</small></td>
+          <td>plastic_bag</td><td>electronics</td><td>Incorrect</td>
+          <td>51.4%</td><td>501.6</td>
+          <td></td></tr><tr data-class="plastic_bag" data-result="incorrect">
+          <td>T0346</td><td><a href="thumbnails/T0346.jpg"><img loading="lazy" src="thumbnails/T0346.jpg" alt="test image"></a><small>plastic_bag/plastic_bag_00396_30138b6b.jpg</small></td>
+          <td>plastic_bag</td><td>glass</td><td>Incorrect</td>
+          <td>95.5%</td><td>153.2</td>
+          <td></td></tr><tr data-class="plastic_bag" data-result="incorrect">
+          <td>T0347</td><td><a href="thumbnails/T0347.jpg"><img loading="lazy" src="thumbnails/T0347.jpg" alt="test image"></a><small>plastic_bag/plastic_bag_00397_6a45c9ca.jpg</small></td>
+          <td>plastic_bag</td><td>trash</td><td>Incorrect</td>
+          <td>91.0%</td><td>204.6</td>
+          <td></td></tr><tr data-class="plastic_bag" data-result="incorrect">
+          <td>T0348</td><td><a href="thumbnails/T0348.jpg"><img loading="lazy" src="thumbnails/T0348.jpg" alt="test image"></a><small>plastic_bag/plastic_bag_00398_4bd959fa.jpg</small></td>
+          <td>plastic_bag</td><td>trash</td><td>Incorrect</td>
+          <td>59.2%</td><td>364.4</td>
+          <td></td></tr><tr data-class="plastic_bag" data-result="incorrect">
+          <td>T0349</td><td><a href="thumbnails/T0349.jpg"><img loading="lazy" src="thumbnails/T0349.jpg" alt="test image"></a><small>plastic_bag/plastic_bag_00399_45d539e8.jpg</small></td>
+          <td>plastic_bag</td><td>trash</td><td>Incorrect</td>
+          <td>99.3%</td><td>222.1</td>
+          <td></td></tr><tr data-class="plastic_bag" data-result="incorrect">
+          <td>T0350</td><td><a href="thumbnails/T0350.jpg"><img loading="lazy" src="thumbnails/T0350.jpg" alt="test image"></a><small>plastic_bag/plastic_bag_00400_fb044516.jpg</small></td>
+          <td>plastic_bag</td><td>trash</td><td>Incorrect</td>
+          <td>99.9%</td><td>252.8</td>
+          <td></td></tr><tr data-class="plastic_container" data-result="incorrect">
+          <td>T0351</td><td><a href="thumbnails/T0351.jpg"><img loading="lazy" src="thumbnails/T0351.jpg" alt="test image"></a><small>plastic_container/plastic_container_00401_0c478d2c.jpg</small></td>
+          <td>plastic_container</td><td>electronics</td><td>Incorrect</td>
+          <td>99.5%</td><td>134.1</td>
+          <td></td></tr><tr data-class="plastic_container" data-result="incorrect">
+          <td>T0352</td><td><a href="thumbnails/T0352.jpg"><img loading="lazy" src="thumbnails/T0352.jpg" alt="test image"></a><small>plastic_container/plastic_container_00402_add87d12.jpg</small></td>
+          <td>plastic_container</td><td>glass</td><td>Incorrect</td>
+          <td>51.0%</td><td>162.3</td>
+          <td></td></tr><tr data-class="plastic_container" data-result="incorrect">
+          <td>T0353</td><td><a href="thumbnails/T0353.jpg"><img loading="lazy" src="thumbnails/T0353.jpg" alt="test image"></a><small>plastic_container/plastic_container_00403_0382d12e.jpg</small></td>
+          <td>plastic_container</td><td>electronics</td><td>Incorrect</td>
+          <td>83.7%</td><td>146.3</td>
+          <td></td></tr><tr data-class="plastic_container" data-result="incorrect">
+          <td>T0354</td><td><a href="thumbnails/T0354.jpg"><img loading="lazy" src="thumbnails/T0354.jpg" alt="test image"></a><small>plastic_container/plastic_container_00404_f81f5c02.jpg</small></td>
+          <td>plastic_container</td><td>glass</td><td>Incorrect</td>
+          <td>100.0%</td><td>170.2</td>
+          <td></td></tr><tr data-class="plastic_container" data-result="incorrect">
+          <td>T0355</td><td><a href="thumbnails/T0355.jpg"><img loading="lazy" src="thumbnails/T0355.jpg" alt="test image"></a><small>plastic_container/plastic_container_00405_a713f3df.jpg</small></td>
+          <td>plastic_container</td><td>trash</td><td>Incorrect</td>
+          <td>64.5%</td><td>140.1</td>
+          <td></td></tr><tr data-class="plastic_container" data-result="incorrect">
+          <td>T0356</td><td><a href="thumbnails/T0356.jpg"><img loading="lazy" src="thumbnails/T0356.jpg" alt="test image"></a><small>plastic_container/plastic_container_00406_9b7e36d4.jpg</small></td>
+          <td>plastic_container</td><td>cardboard</td><td>Incorrect</td>
+          <td>98.2%</td><td>136.0</td>
+          <td></td></tr><tr data-class="plastic_container" data-result="incorrect">
+          <td>T0357</td><td><a href="thumbnails/T0357.jpg"><img loading="lazy" src="thumbnails/T0357.jpg" alt="test image"></a><small>plastic_container/plastic_container_00407_897af79a.jpg</small></td>
+          <td>plastic_container</td><td>glass</td><td>Incorrect</td>
+          <td>100.0%</td><td>133.6</td>
+          <td></td></tr><tr data-class="plastic_container" data-result="incorrect">
+          <td>T0358</td><td><a href="thumbnails/T0358.jpg"><img loading="lazy" src="thumbnails/T0358.jpg" alt="test image"></a><small>plastic_container/plastic_container_00408_d6471054.jpg</small></td>
+          <td>plastic_container</td><td>glass</td><td>Incorrect</td>
+          <td>99.2%</td><td>150.8</td>
+          <td></td></tr><tr data-class="plastic_container" data-result="incorrect">
+          <td>T0359</td><td><a href="thumbnails/T0359.jpg"><img loading="lazy" src="thumbnails/T0359.jpg" alt="test image"></a><small>plastic_container/plastic_container_00409_3b026afa.jpg</small></td>
+          <td>plastic_container</td><td>electronics</td><td>Incorrect</td>
+          <td>99.9%</td><td>162.0</td>
+          <td></td></tr><tr data-class="plastic_container" data-result="incorrect">
+          <td>T0360</td><td><a href="thumbnails/T0360.jpg"><img loading="lazy" src="thumbnails/T0360.jpg" alt="test image"></a><small>plastic_container/plastic_container_00410_38e602ad.jpg</small></td>
+          <td>plastic_container</td><td>glass</td><td>Incorrect</td>
+          <td>98.2%</td><td>230.8</td>
+          <td></td></tr><tr data-class="plastic_container" data-result="incorrect">
+          <td>T0361</td><td><a href="thumbnails/T0361.jpg"><img loading="lazy" src="thumbnails/T0361.jpg" alt="test image"></a><small>plastic_container/plastic_container_00411_cff77cdd.jpg</small></td>
+          <td>plastic_container</td><td>glass</td><td>Incorrect</td>
+          <td>99.5%</td><td>137.3</td>
+          <td></td></tr><tr data-class="plastic_container" data-result="incorrect">
+          <td>T0362</td><td><a href="thumbnails/T0362.jpg"><img loading="lazy" src="thumbnails/T0362.jpg" alt="test image"></a><small>plastic_container/plastic_container_00412_8b3bb3f1.jpg</small></td>
+          <td>plastic_container</td><td>cardboard</td><td>Incorrect</td>
+          <td>94.0%</td><td>176.4</td>
+          <td></td></tr><tr data-class="plastic_container" data-result="incorrect">
+          <td>T0363</td><td><a href="thumbnails/T0363.jpg"><img loading="lazy" src="thumbnails/T0363.jpg" alt="test image"></a><small>plastic_container/plastic_container_00413_bb8fe50f.jpg</small></td>
+          <td>plastic_container</td><td>trash</td><td>Incorrect</td>
+          <td>35.2%</td><td>162.9</td>
+          <td></td></tr><tr data-class="plastic_container" data-result="incorrect">
+          <td>T0364</td><td><a href="thumbnails/T0364.jpg"><img loading="lazy" src="thumbnails/T0364.jpg" alt="test image"></a><small>plastic_container/plastic_container_00414_1319e607.jpg</small></td>
+          <td>plastic_container</td><td>glass</td><td>Incorrect</td>
+          <td>99.8%</td><td>134.6</td>
+          <td></td></tr><tr data-class="plastic_container" data-result="incorrect">
+          <td>T0365</td><td><a href="thumbnails/T0365.jpg"><img loading="lazy" src="thumbnails/T0365.jpg" alt="test image"></a><small>plastic_container/plastic_container_00415_d9a632eb.jpg</small></td>
+          <td>plastic_container</td><td>electronics</td><td>Incorrect</td>
+          <td>99.9%</td><td>141.9</td>
+          <td></td></tr><tr data-class="plastic_container" data-result="incorrect">
+          <td>T0366</td><td><a href="thumbnails/T0366.jpg"><img loading="lazy" src="thumbnails/T0366.jpg" alt="test image"></a><small>plastic_container/plastic_container_00416_eb9b2b8b.jpg</small></td>
+          <td>plastic_container</td><td>light_bulb</td><td>Incorrect</td>
+          <td>63.2%</td><td>127.5</td>
+          <td></td></tr><tr data-class="plastic_container" data-result="incorrect">
+          <td>T0367</td><td><a href="thumbnails/T0367.jpg"><img loading="lazy" src="thumbnails/T0367.jpg" alt="test image"></a><small>plastic_container/plastic_container_00417_86c811d0.jpg</small></td>
+          <td>plastic_container</td><td>glass</td><td>Incorrect</td>
+          <td>99.9%</td><td>178.2</td>
+          <td></td></tr><tr data-class="plastic_container" data-result="incorrect">
+          <td>T0368</td><td><a href="thumbnails/T0368.jpg"><img loading="lazy" src="thumbnails/T0368.jpg" alt="test image"></a><small>plastic_container/plastic_container_00418_057fc4b8.jpg</small></td>
+          <td>plastic_container</td><td>electronics</td><td>Incorrect</td>
+          <td>89.2%</td><td>133.0</td>
+          <td></td></tr><tr data-class="plastic_container" data-result="incorrect">
+          <td>T0369</td><td><a href="thumbnails/T0369.jpg"><img loading="lazy" src="thumbnails/T0369.jpg" alt="test image"></a><small>plastic_container/plastic_container_00419_20607f3d.jpg</small></td>
+          <td>plastic_container</td><td>glass</td><td>Incorrect</td>
+          <td>82.7%</td><td>237.2</td>
+          <td></td></tr><tr data-class="plastic_container" data-result="incorrect">
+          <td>T0370</td><td><a href="thumbnails/T0370.jpg"><img loading="lazy" src="thumbnails/T0370.jpg" alt="test image"></a><small>plastic_container/plastic_container_00420_8f8dd2b5.jpg</small></td>
+          <td>plastic_container</td><td>glass</td><td>Incorrect</td>
+          <td>99.2%</td><td>126.3</td>
+          <td></td></tr><tr data-class="plastic_container" data-result="incorrect">
+          <td>T0371</td><td><a href="thumbnails/T0371.jpg"><img loading="lazy" src="thumbnails/T0371.jpg" alt="test image"></a><small>plastic_container/plastic_container_00421_1411925e.jpg</small></td>
+          <td>plastic_container</td><td>glass</td><td>Incorrect</td>
+          <td>97.8%</td><td>159.8</td>
+          <td></td></tr><tr data-class="plastic_container" data-result="incorrect">
+          <td>T0372</td><td><a href="thumbnails/T0372.jpg"><img loading="lazy" src="thumbnails/T0372.jpg" alt="test image"></a><small>plastic_container/plastic_container_00422_c1c1ce29.jpg</small></td>
+          <td>plastic_container</td><td>glass</td><td>Incorrect</td>
+          <td>60.6%</td><td>243.5</td>
+          <td></td></tr><tr data-class="plastic_container" data-result="incorrect">
+          <td>T0373</td><td><a href="thumbnails/T0373.jpg"><img loading="lazy" src="thumbnails/T0373.jpg" alt="test image"></a><small>plastic_container/plastic_container_00423_1844c849.jpg</small></td>
+          <td>plastic_container</td><td>glass</td><td>Incorrect</td>
+          <td>99.9%</td><td>121.2</td>
+          <td></td></tr><tr data-class="plastic_container" data-result="incorrect">
+          <td>T0374</td><td><a href="thumbnails/T0374.jpg"><img loading="lazy" src="thumbnails/T0374.jpg" alt="test image"></a><small>plastic_container/plastic_container_00424_12f5ef3e.jpg</small></td>
+          <td>plastic_container</td><td>cardboard</td><td>Incorrect</td>
+          <td>78.1%</td><td>126.7</td>
+          <td></td></tr><tr data-class="plastic_container" data-result="incorrect">
+          <td>T0375</td><td><a href="thumbnails/T0375.jpg"><img loading="lazy" src="thumbnails/T0375.jpg" alt="test image"></a><small>plastic_container/plastic_container_00425_8dbc9290.jpg</small></td>
+          <td>plastic_container</td><td>glass</td><td>Incorrect</td>
+          <td>92.1%</td><td>160.7</td>
+          <td></td></tr><tr data-class="plastic_container" data-result="incorrect">
+          <td>T0376</td><td><a href="thumbnails/T0376.jpg"><img loading="lazy" src="thumbnails/T0376.jpg" alt="test image"></a><small>plastic_container/plastic_container_00426_9eee0414.jpg</small></td>
+          <td>plastic_container</td><td>glass</td><td>Incorrect</td>
+          <td>90.9%</td><td>148.0</td>
+          <td></td></tr><tr data-class="plastic_container" data-result="incorrect">
+          <td>T0377</td><td><a href="thumbnails/T0377.jpg"><img loading="lazy" src="thumbnails/T0377.jpg" alt="test image"></a><small>plastic_container/plastic_container_00427_f0a908cd.jpg</small></td>
+          <td>plastic_container</td><td>glass</td><td>Incorrect</td>
+          <td>99.5%</td><td>145.0</td>
+          <td></td></tr><tr data-class="plastic_container" data-result="incorrect">
+          <td>T0378</td><td><a href="thumbnails/T0378.jpg"><img loading="lazy" src="thumbnails/T0378.jpg" alt="test image"></a><small>plastic_container/plastic_container_00428_56f0752a.jpg</small></td>
+          <td>plastic_container</td><td>electronics</td><td>Incorrect</td>
+          <td>99.7%</td><td>129.7</td>
+          <td></td></tr><tr data-class="plastic_container" data-result="incorrect">
+          <td>T0379</td><td><a href="thumbnails/T0379.jpg"><img loading="lazy" src="thumbnails/T0379.jpg" alt="test image"></a><small>plastic_container/plastic_container_00429_0ea9212a.jpg</small></td>
+          <td>plastic_container</td><td>glass</td><td>Incorrect</td>
+          <td>81.0%</td><td>146.8</td>
+          <td></td></tr><tr data-class="plastic_container" data-result="incorrect">
+          <td>T0380</td><td><a href="thumbnails/T0380.jpg"><img loading="lazy" src="thumbnails/T0380.jpg" alt="test image"></a><small>plastic_container/plastic_container_00430_5277b2bf.jpg</small></td>
+          <td>plastic_container</td><td>cardboard</td><td>Incorrect</td>
+          <td>89.0%</td><td>129.1</td>
+          <td></td></tr><tr data-class="plastic_container" data-result="incorrect">
+          <td>T0381</td><td><a href="thumbnails/T0381.jpg"><img loading="lazy" src="thumbnails/T0381.jpg" alt="test image"></a><small>plastic_container/plastic_container_00431_a24c7428.jpg</small></td>
+          <td>plastic_container</td><td>glass</td><td>Incorrect</td>
+          <td>99.5%</td><td>189.5</td>
+          <td></td></tr><tr data-class="plastic_container" data-result="incorrect">
+          <td>T0382</td><td><a href="thumbnails/T0382.jpg"><img loading="lazy" src="thumbnails/T0382.jpg" alt="test image"></a><small>plastic_container/plastic_container_00432_bc2b5a26.jpg</small></td>
+          <td>plastic_container</td><td>glass</td><td>Incorrect</td>
+          <td>99.6%</td><td>176.5</td>
+          <td></td></tr><tr data-class="plastic_container" data-result="incorrect">
+          <td>T0383</td><td><a href="thumbnails/T0383.jpg"><img loading="lazy" src="thumbnails/T0383.jpg" alt="test image"></a><small>plastic_container/plastic_container_00433_2c8cb5ff.jpg</small></td>
+          <td>plastic_container</td><td>trash</td><td>Incorrect</td>
+          <td>54.9%</td><td>152.4</td>
+          <td></td></tr><tr data-class="plastic_container" data-result="incorrect">
+          <td>T0384</td><td><a href="thumbnails/T0384.jpg"><img loading="lazy" src="thumbnails/T0384.jpg" alt="test image"></a><small>plastic_container/plastic_container_00434_60f315d5.jpg</small></td>
+          <td>plastic_container</td><td>cardboard</td><td>Incorrect</td>
+          <td>85.2%</td><td>137.7</td>
+          <td></td></tr><tr data-class="plastic_container" data-result="incorrect">
+          <td>T0385</td><td><a href="thumbnails/T0385.jpg"><img loading="lazy" src="thumbnails/T0385.jpg" alt="test image"></a><small>plastic_container/plastic_container_00435_5442dea8.jpg</small></td>
+          <td>plastic_container</td><td>glass</td><td>Incorrect</td>
+          <td>73.1%</td><td>174.7</td>
+          <td></td></tr><tr data-class="plastic_container" data-result="incorrect">
+          <td>T0386</td><td><a href="thumbnails/T0386.jpg"><img loading="lazy" src="thumbnails/T0386.jpg" alt="test image"></a><small>plastic_container/plastic_container_00436_9f05dd84.jpg</small></td>
+          <td>plastic_container</td><td>glass</td><td>Incorrect</td>
+          <td>51.6%</td><td>152.2</td>
+          <td></td></tr><tr data-class="plastic_container" data-result="incorrect">
+          <td>T0387</td><td><a href="thumbnails/T0387.jpg"><img loading="lazy" src="thumbnails/T0387.jpg" alt="test image"></a><small>plastic_container/plastic_container_00437_0f297590.jpg</small></td>
+          <td>plastic_container</td><td>cardboard</td><td>Incorrect</td>
+          <td>62.3%</td><td>123.7</td>
+          <td></td></tr><tr data-class="plastic_container" data-result="incorrect">
+          <td>T0388</td><td><a href="thumbnails/T0388.jpg"><img loading="lazy" src="thumbnails/T0388.jpg" alt="test image"></a><small>plastic_container/plastic_container_00438_40c5b722.jpg</small></td>
+          <td>plastic_container</td><td>cardboard</td><td>Incorrect</td>
+          <td>97.9%</td><td>123.8</td>
+          <td></td></tr><tr data-class="plastic_container" data-result="incorrect">
+          <td>T0389</td><td><a href="thumbnails/T0389.jpg"><img loading="lazy" src="thumbnails/T0389.jpg" alt="test image"></a><small>plastic_container/plastic_container_00439_64e40b18.jpg</small></td>
+          <td>plastic_container</td><td>glass</td><td>Incorrect</td>
+          <td>82.5%</td><td>137.9</td>
+          <td></td></tr><tr data-class="plastic_container" data-result="incorrect">
+          <td>T0390</td><td><a href="thumbnails/T0390.jpg"><img loading="lazy" src="thumbnails/T0390.jpg" alt="test image"></a><small>plastic_container/plastic_container_00440_c83e71b9.jpg</small></td>
+          <td>plastic_container</td><td>glass</td><td>Incorrect</td>
+          <td>100.0%</td><td>144.9</td>
+          <td></td></tr><tr data-class="plastic_container" data-result="incorrect">
+          <td>T0391</td><td><a href="thumbnails/T0391.jpg"><img loading="lazy" src="thumbnails/T0391.jpg" alt="test image"></a><small>plastic_container/plastic_container_00441_34053255.jpg</small></td>
+          <td>plastic_container</td><td>glass</td><td>Incorrect</td>
+          <td>99.7%</td><td>217.5</td>
+          <td></td></tr><tr data-class="plastic_container" data-result="incorrect">
+          <td>T0392</td><td><a href="thumbnails/T0392.jpg"><img loading="lazy" src="thumbnails/T0392.jpg" alt="test image"></a><small>plastic_container/plastic_container_00442_1f8e8ae1.jpg</small></td>
+          <td>plastic_container</td><td>glass</td><td>Incorrect</td>
+          <td>64.2%</td><td>142.1</td>
+          <td></td></tr><tr data-class="plastic_container" data-result="incorrect">
+          <td>T0393</td><td><a href="thumbnails/T0393.jpg"><img loading="lazy" src="thumbnails/T0393.jpg" alt="test image"></a><small>plastic_container/plastic_container_00443_26327c75.jpg</small></td>
+          <td>plastic_container</td><td>glass</td><td>Incorrect</td>
+          <td>54.2%</td><td>126.2</td>
+          <td></td></tr><tr data-class="plastic_container" data-result="incorrect">
+          <td>T0394</td><td><a href="thumbnails/T0394.jpg"><img loading="lazy" src="thumbnails/T0394.jpg" alt="test image"></a><small>plastic_container/plastic_container_00444_708d6172.jpg</small></td>
+          <td>plastic_container</td><td>electronics</td><td>Incorrect</td>
+          <td>99.8%</td><td>151.0</td>
+          <td></td></tr><tr data-class="plastic_container" data-result="incorrect">
+          <td>T0395</td><td><a href="thumbnails/T0395.jpg"><img loading="lazy" src="thumbnails/T0395.jpg" alt="test image"></a><small>plastic_container/plastic_container_00445_64041a3a.jpg</small></td>
+          <td>plastic_container</td><td>glass</td><td>Incorrect</td>
+          <td>83.3%</td><td>142.1</td>
+          <td></td></tr><tr data-class="plastic_container" data-result="incorrect">
+          <td>T0396</td><td><a href="thumbnails/T0396.jpg"><img loading="lazy" src="thumbnails/T0396.jpg" alt="test image"></a><small>plastic_container/plastic_container_00446_84be9911.jpg</small></td>
+          <td>plastic_container</td><td>glass</td><td>Incorrect</td>
+          <td>100.0%</td><td>150.7</td>
+          <td></td></tr><tr data-class="plastic_container" data-result="incorrect">
+          <td>T0397</td><td><a href="thumbnails/T0397.jpg"><img loading="lazy" src="thumbnails/T0397.jpg" alt="test image"></a><small>plastic_container/plastic_container_00447_28a3b8b6.jpg</small></td>
+          <td>plastic_container</td><td>glass</td><td>Incorrect</td>
+          <td>100.0%</td><td>125.2</td>
+          <td></td></tr><tr data-class="plastic_container" data-result="incorrect">
+          <td>T0398</td><td><a href="thumbnails/T0398.jpg"><img loading="lazy" src="thumbnails/T0398.jpg" alt="test image"></a><small>plastic_container/plastic_container_00448_2a514fe7.jpg</small></td>
+          <td>plastic_container</td><td>paper</td><td>Incorrect</td>
+          <td>87.0%</td><td>164.3</td>
+          <td></td></tr><tr data-class="plastic_container" data-result="incorrect">
+          <td>T0399</td><td><a href="thumbnails/T0399.jpg"><img loading="lazy" src="thumbnails/T0399.jpg" alt="test image"></a><small>plastic_container/plastic_container_00449_d498f455.jpg</small></td>
+          <td>plastic_container</td><td>glass</td><td>Incorrect</td>
+          <td>72.8%</td><td>203.4</td>
+          <td></td></tr><tr data-class="plastic_container" data-result="incorrect">
+          <td>T0400</td><td><a href="thumbnails/T0400.jpg"><img loading="lazy" src="thumbnails/T0400.jpg" alt="test image"></a><small>plastic_container/plastic_container_00450_1e3ec0a1.jpg</small></td>
+          <td>plastic_container</td><td>glass</td><td>Incorrect</td>
+          <td>64.0%</td><td>214.2</td>
+          <td></td></tr><tr data-class="trash" data-result="incorrect">
+          <td>T0401</td><td><a href="thumbnails/T0401.jpg"><img loading="lazy" src="thumbnails/T0401.jpg" alt="test image"></a><small>trash/trash_00301_bd84a6b0.jpg</small></td>
+          <td>trash</td><td>glass</td><td>Incorrect</td>
+          <td>91.2%</td><td>132.3</td>
+          <td></td></tr><tr data-class="trash" data-result="incorrect">
+          <td>T0402</td><td><a href="thumbnails/T0402.jpg"><img loading="lazy" src="thumbnails/T0402.jpg" alt="test image"></a><small>trash/trash_00302_de26fbd7.jpg</small></td>
+          <td>trash</td><td>glass</td><td>Incorrect</td>
+          <td>100.0%</td><td>134.8</td>
+          <td></td></tr><tr data-class="trash" data-result="correct">
+          <td>T0403</td><td><a href="thumbnails/T0403.jpg"><img loading="lazy" src="thumbnails/T0403.jpg" alt="test image"></a><small>trash/trash_00303_fd964294.jpg</small></td>
+          <td>trash</td><td>trash</td><td>Correct</td>
+          <td>99.0%</td><td>125.3</td>
+          <td></td></tr><tr data-class="trash" data-result="incorrect">
+          <td>T0404</td><td><a href="thumbnails/T0404.jpg"><img loading="lazy" src="thumbnails/T0404.jpg" alt="test image"></a><small>trash/trash_00304_bf012b7b.jpg</small></td>
+          <td>trash</td><td>glass</td><td>Incorrect</td>
+          <td>100.0%</td><td>174.1</td>
+          <td></td></tr><tr data-class="trash" data-result="incorrect">
+          <td>T0405</td><td><a href="thumbnails/T0405.jpg"><img loading="lazy" src="thumbnails/T0405.jpg" alt="test image"></a><small>trash/trash_00305_19eb7144.jpg</small></td>
+          <td>trash</td><td>glass</td><td>Incorrect</td>
+          <td>100.0%</td><td>139.2</td>
+          <td></td></tr><tr data-class="trash" data-result="incorrect">
+          <td>T0406</td><td><a href="thumbnails/T0406.jpg"><img loading="lazy" src="thumbnails/T0406.jpg" alt="test image"></a><small>trash/trash_00306_a60f8580.jpg</small></td>
+          <td>trash</td><td>glass</td><td>Incorrect</td>
+          <td>79.9%</td><td>121.3</td>
+          <td></td></tr><tr data-class="trash" data-result="incorrect">
+          <td>T0407</td><td><a href="thumbnails/T0407.jpg"><img loading="lazy" src="thumbnails/T0407.jpg" alt="test image"></a><small>trash/trash_00307_d740164e.jpg</small></td>
+          <td>trash</td><td>glass</td><td>Incorrect</td>
+          <td>92.4%</td><td>123.6</td>
+          <td></td></tr><tr data-class="trash" data-result="correct">
+          <td>T0408</td><td><a href="thumbnails/T0408.jpg"><img loading="lazy" src="thumbnails/T0408.jpg" alt="test image"></a><small>trash/trash_00308_fcee9fda.jpg</small></td>
+          <td>trash</td><td>trash</td><td>Correct</td>
+          <td>62.4%</td><td>143.9</td>
+          <td></td></tr><tr data-class="trash" data-result="correct">
+          <td>T0409</td><td><a href="thumbnails/T0409.jpg"><img loading="lazy" src="thumbnails/T0409.jpg" alt="test image"></a><small>trash/trash_00309_fa96db51.jpg</small></td>
+          <td>trash</td><td>trash</td><td>Correct</td>
+          <td>99.9%</td><td>133.2</td>
+          <td></td></tr><tr data-class="trash" data-result="incorrect">
+          <td>T0410</td><td><a href="thumbnails/T0410.jpg"><img loading="lazy" src="thumbnails/T0410.jpg" alt="test image"></a><small>trash/trash_00310_983bda93.jpg</small></td>
+          <td>trash</td><td>glass</td><td>Incorrect</td>
+          <td>91.9%</td><td>167.3</td>
+          <td></td></tr><tr data-class="trash" data-result="incorrect">
+          <td>T0411</td><td><a href="thumbnails/T0411.jpg"><img loading="lazy" src="thumbnails/T0411.jpg" alt="test image"></a><small>trash/trash_00311_df1f5433.jpg</small></td>
+          <td>trash</td><td>glass</td><td>Incorrect</td>
+          <td>64.2%</td><td>125.5</td>
+          <td></td></tr><tr data-class="trash" data-result="incorrect">
+          <td>T0412</td><td><a href="thumbnails/T0412.jpg"><img loading="lazy" src="thumbnails/T0412.jpg" alt="test image"></a><small>trash/trash_00312_35a98261.jpg</small></td>
+          <td>trash</td><td>paper</td><td>Incorrect</td>
+          <td>81.8%</td><td>130.6</td>
+          <td></td></tr><tr data-class="trash" data-result="correct">
+          <td>T0413</td><td><a href="thumbnails/T0413.jpg"><img loading="lazy" src="thumbnails/T0413.jpg" alt="test image"></a><small>trash/trash_00313_39a5897c.jpg</small></td>
+          <td>trash</td><td>trash</td><td>Correct</td>
+          <td>90.9%</td><td>132.8</td>
+          <td></td></tr><tr data-class="trash" data-result="incorrect">
+          <td>T0414</td><td><a href="thumbnails/T0414.jpg"><img loading="lazy" src="thumbnails/T0414.jpg" alt="test image"></a><small>trash/trash_00314_eeef36a0.jpg</small></td>
+          <td>trash</td><td>glass</td><td>Incorrect</td>
+          <td>63.7%</td><td>128.5</td>
+          <td></td></tr><tr data-class="trash" data-result="incorrect">
+          <td>T0415</td><td><a href="thumbnails/T0415.jpg"><img loading="lazy" src="thumbnails/T0415.jpg" alt="test image"></a><small>trash/trash_00315_46fbb0fb.jpg</small></td>
+          <td>trash</td><td>paper</td><td>Incorrect</td>
+          <td>63.0%</td><td>131.6</td>
+          <td></td></tr><tr data-class="trash" data-result="incorrect">
+          <td>T0416</td><td><a href="thumbnails/T0416.jpg"><img loading="lazy" src="thumbnails/T0416.jpg" alt="test image"></a><small>trash/trash_00316_d5b7d333.jpg</small></td>
+          <td>trash</td><td>glass</td><td>Incorrect</td>
+          <td>99.9%</td><td>204.4</td>
+          <td></td></tr><tr data-class="trash" data-result="correct">
+          <td>T0417</td><td><a href="thumbnails/T0417.jpg"><img loading="lazy" src="thumbnails/T0417.jpg" alt="test image"></a><small>trash/trash_00317_07393cf1.jpg</small></td>
+          <td>trash</td><td>trash</td><td>Correct</td>
+          <td>96.6%</td><td>125.8</td>
+          <td></td></tr><tr data-class="trash" data-result="incorrect">
+          <td>T0418</td><td><a href="thumbnails/T0418.jpg"><img loading="lazy" src="thumbnails/T0418.jpg" alt="test image"></a><small>trash/trash_00318_4dae8ad6.jpg</small></td>
+          <td>trash</td><td>glass</td><td>Incorrect</td>
+          <td>99.1%</td><td>135.4</td>
+          <td></td></tr><tr data-class="trash" data-result="incorrect">
+          <td>T0419</td><td><a href="thumbnails/T0419.jpg"><img loading="lazy" src="thumbnails/T0419.jpg" alt="test image"></a><small>trash/trash_00319_df49022b.jpg</small></td>
+          <td>trash</td><td>paper</td><td>Incorrect</td>
+          <td>67.3%</td><td>140.5</td>
+          <td></td></tr><tr data-class="trash" data-result="correct">
+          <td>T0420</td><td><a href="thumbnails/T0420.jpg"><img loading="lazy" src="thumbnails/T0420.jpg" alt="test image"></a><small>trash/trash_00320_7ef41b4f.jpg</small></td>
+          <td>trash</td><td>trash</td><td>Correct</td>
+          <td>93.5%</td><td>155.5</td>
+          <td></td></tr><tr data-class="trash" data-result="correct">
+          <td>T0421</td><td><a href="thumbnails/T0421.jpg"><img loading="lazy" src="thumbnails/T0421.jpg" alt="test image"></a><small>trash/trash_00321_142d810e.jpg</small></td>
+          <td>trash</td><td>trash</td><td>Correct</td>
+          <td>45.0%</td><td>137.6</td>
+          <td></td></tr><tr data-class="trash" data-result="correct">
+          <td>T0422</td><td><a href="thumbnails/T0422.jpg"><img loading="lazy" src="thumbnails/T0422.jpg" alt="test image"></a><small>trash/trash_00322_724ddbaa.jpg</small></td>
+          <td>trash</td><td>trash</td><td>Correct</td>
+          <td>99.6%</td><td>151.1</td>
+          <td></td></tr><tr data-class="trash" data-result="incorrect">
+          <td>T0423</td><td><a href="thumbnails/T0423.jpg"><img loading="lazy" src="thumbnails/T0423.jpg" alt="test image"></a><small>trash/trash_00323_f17ddf02.jpg</small></td>
+          <td>trash</td><td>glass</td><td>Incorrect</td>
+          <td>97.3%</td><td>138.7</td>
+          <td></td></tr><tr data-class="trash" data-result="correct">
+          <td>T0424</td><td><a href="thumbnails/T0424.jpg"><img loading="lazy" src="thumbnails/T0424.jpg" alt="test image"></a><small>trash/trash_00324_2b5e42cf.jpg</small></td>
+          <td>trash</td><td>trash</td><td>Correct</td>
+          <td>99.9%</td><td>140.4</td>
+          <td></td></tr><tr data-class="trash" data-result="incorrect">
+          <td>T0425</td><td><a href="thumbnails/T0425.jpg"><img loading="lazy" src="thumbnails/T0425.jpg" alt="test image"></a><small>trash/trash_00325_22f66e51.jpg</small></td>
+          <td>trash</td><td>glass</td><td>Incorrect</td>
+          <td>53.4%</td><td>125.7</td>
+          <td></td></tr><tr data-class="trash" data-result="incorrect">
+          <td>T0426</td><td><a href="thumbnails/T0426.jpg"><img loading="lazy" src="thumbnails/T0426.jpg" alt="test image"></a><small>trash/trash_00326_a1e67285.jpg</small></td>
+          <td>trash</td><td>glass</td><td>Incorrect</td>
+          <td>46.3%</td><td>165.4</td>
+          <td></td></tr><tr data-class="trash" data-result="incorrect">
+          <td>T0427</td><td><a href="thumbnails/T0427.jpg"><img loading="lazy" src="thumbnails/T0427.jpg" alt="test image"></a><small>trash/trash_00327_6efe125c.jpg</small></td>
+          <td>trash</td><td>glass</td><td>Incorrect</td>
+          <td>76.1%</td><td>156.8</td>
+          <td></td></tr><tr data-class="trash" data-result="incorrect">
+          <td>T0428</td><td><a href="thumbnails/T0428.jpg"><img loading="lazy" src="thumbnails/T0428.jpg" alt="test image"></a><small>trash/trash_00328_1580fbfc.jpg</small></td>
+          <td>trash</td><td>glass</td><td>Incorrect</td>
+          <td>65.5%</td><td>121.9</td>
+          <td></td></tr><tr data-class="trash" data-result="incorrect">
+          <td>T0429</td><td><a href="thumbnails/T0429.jpg"><img loading="lazy" src="thumbnails/T0429.jpg" alt="test image"></a><small>trash/trash_00329_5fbdcc79.jpg</small></td>
+          <td>trash</td><td>cardboard</td><td>Incorrect</td>
+          <td>96.3%</td><td>195.0</td>
+          <td></td></tr><tr data-class="trash" data-result="correct">
+          <td>T0430</td><td><a href="thumbnails/T0430.jpg"><img loading="lazy" src="thumbnails/T0430.jpg" alt="test image"></a><small>trash/trash_00330_25d2bd59.jpg</small></td>
+          <td>trash</td><td>trash</td><td>Correct</td>
+          <td>99.8%</td><td>182.9</td>
+          <td></td></tr><tr data-class="trash" data-result="incorrect">
+          <td>T0431</td><td><a href="thumbnails/T0431.jpg"><img loading="lazy" src="thumbnails/T0431.jpg" alt="test image"></a><small>trash/trash_00331_02158f81.jpg</small></td>
+          <td>trash</td><td>glass</td><td>Incorrect</td>
+          <td>99.1%</td><td>155.1</td>
+          <td></td></tr><tr data-class="trash" data-result="incorrect">
+          <td>T0432</td><td><a href="thumbnails/T0432.jpg"><img loading="lazy" src="thumbnails/T0432.jpg" alt="test image"></a><small>trash/trash_00332_8249d836.jpg</small></td>
+          <td>trash</td><td>electronics</td><td>Incorrect</td>
+          <td>53.4%</td><td>133.8</td>
+          <td></td></tr><tr data-class="trash" data-result="incorrect">
+          <td>T0433</td><td><a href="thumbnails/T0433.jpg"><img loading="lazy" src="thumbnails/T0433.jpg" alt="test image"></a><small>trash/trash_00333_853f7647.jpg</small></td>
+          <td>trash</td><td>glass</td><td>Incorrect</td>
+          <td>62.7%</td><td>121.7</td>
+          <td></td></tr><tr data-class="trash" data-result="incorrect">
+          <td>T0434</td><td><a href="thumbnails/T0434.jpg"><img loading="lazy" src="thumbnails/T0434.jpg" alt="test image"></a><small>trash/trash_00334_bb392976.jpg</small></td>
+          <td>trash</td><td>glass</td><td>Incorrect</td>
+          <td>76.7%</td><td>128.5</td>
+          <td></td></tr><tr data-class="trash" data-result="incorrect">
+          <td>T0435</td><td><a href="thumbnails/T0435.jpg"><img loading="lazy" src="thumbnails/T0435.jpg" alt="test image"></a><small>trash/trash_00335_9f8653db.jpg</small></td>
+          <td>trash</td><td>glass</td><td>Incorrect</td>
+          <td>100.0%</td><td>214.9</td>
+          <td></td></tr><tr data-class="trash" data-result="incorrect">
+          <td>T0436</td><td><a href="thumbnails/T0436.jpg"><img loading="lazy" src="thumbnails/T0436.jpg" alt="test image"></a><small>trash/trash_00336_5b48e076.jpg</small></td>
+          <td>trash</td><td>glass</td><td>Incorrect</td>
+          <td>73.5%</td><td>136.2</td>
+          <td></td></tr><tr data-class="trash" data-result="incorrect">
+          <td>T0437</td><td><a href="thumbnails/T0437.jpg"><img loading="lazy" src="thumbnails/T0437.jpg" alt="test image"></a><small>trash/trash_00337_b3565d12.jpg</small></td>
+          <td>trash</td><td>glass</td><td>Incorrect</td>
+          <td>99.6%</td><td>124.8</td>
+          <td></td></tr><tr data-class="trash" data-result="correct">
+          <td>T0438</td><td><a href="thumbnails/T0438.jpg"><img loading="lazy" src="thumbnails/T0438.jpg" alt="test image"></a><small>trash/trash_00338_468bb8b2.jpg</small></td>
+          <td>trash</td><td>trash</td><td>Correct</td>
+          <td>97.9%</td><td>129.7</td>
+          <td></td></tr><tr data-class="trash" data-result="incorrect">
+          <td>T0439</td><td><a href="thumbnails/T0439.jpg"><img loading="lazy" src="thumbnails/T0439.jpg" alt="test image"></a><small>trash/trash_00339_6bdbc2e6.jpg</small></td>
+          <td>trash</td><td>glass</td><td>Incorrect</td>
+          <td>100.0%</td><td>127.7</td>
+          <td></td></tr><tr data-class="trash" data-result="incorrect">
+          <td>T0440</td><td><a href="thumbnails/T0440.jpg"><img loading="lazy" src="thumbnails/T0440.jpg" alt="test image"></a><small>trash/trash_00340_ef6928b2.jpg</small></td>
+          <td>trash</td><td>glass</td><td>Incorrect</td>
+          <td>99.7%</td><td>120.8</td>
+          <td></td></tr><tr data-class="trash" data-result="incorrect">
+          <td>T0441</td><td><a href="thumbnails/T0441.jpg"><img loading="lazy" src="thumbnails/T0441.jpg" alt="test image"></a><small>trash/trash_00341_c5f49c04.jpg</small></td>
+          <td>trash</td><td>cardboard</td><td>Incorrect</td>
+          <td>63.4%</td><td>136.7</td>
+          <td></td></tr><tr data-class="trash" data-result="incorrect">
+          <td>T0442</td><td><a href="thumbnails/T0442.jpg"><img loading="lazy" src="thumbnails/T0442.jpg" alt="test image"></a><small>trash/trash_00342_a4a4d313.jpg</small></td>
+          <td>trash</td><td>glass</td><td>Incorrect</td>
+          <td>91.6%</td><td>120.7</td>
+          <td></td></tr><tr data-class="trash" data-result="correct">
+          <td>T0443</td><td><a href="thumbnails/T0443.jpg"><img loading="lazy" src="thumbnails/T0443.jpg" alt="test image"></a><small>trash/trash_00343_0659fb8d.jpg</small></td>
+          <td>trash</td><td>trash</td><td>Correct</td>
+          <td>93.5%</td><td>154.8</td>
+          <td></td></tr><tr data-class="trash" data-result="correct">
+          <td>T0444</td><td><a href="thumbnails/T0444.jpg"><img loading="lazy" src="thumbnails/T0444.jpg" alt="test image"></a><small>trash/trash_00344_09380d0b.jpg</small></td>
+          <td>trash</td><td>trash</td><td>Correct</td>
+          <td>46.7%</td><td>128.8</td>
+          <td></td></tr><tr data-class="trash" data-result="correct">
+          <td>T0445</td><td><a href="thumbnails/T0445.jpg"><img loading="lazy" src="thumbnails/T0445.jpg" alt="test image"></a><small>trash/trash_00345_81e78805.jpg</small></td>
+          <td>trash</td><td>trash</td><td>Correct</td>
+          <td>82.2%</td><td>142.7</td>
+          <td></td></tr><tr data-class="trash" data-result="incorrect">
+          <td>T0446</td><td><a href="thumbnails/T0446.jpg"><img loading="lazy" src="thumbnails/T0446.jpg" alt="test image"></a><small>trash/trash_00346_7d44f4ae.jpg</small></td>
+          <td>trash</td><td>glass</td><td>Incorrect</td>
+          <td>81.8%</td><td>114.0</td>
+          <td></td></tr><tr data-class="trash" data-result="incorrect">
+          <td>T0447</td><td><a href="thumbnails/T0447.jpg"><img loading="lazy" src="thumbnails/T0447.jpg" alt="test image"></a><small>trash/trash_00347_f8a7fb74.jpg</small></td>
+          <td>trash</td><td>glass</td><td>Incorrect</td>
+          <td>100.0%</td><td>112.5</td>
+          <td></td></tr><tr data-class="trash" data-result="incorrect">
+          <td>T0448</td><td><a href="thumbnails/T0448.jpg"><img loading="lazy" src="thumbnails/T0448.jpg" alt="test image"></a><small>trash/trash_00348_ed719126.jpg</small></td>
+          <td>trash</td><td>electronics</td><td>Incorrect</td>
+          <td>87.5%</td><td>133.7</td>
+          <td></td></tr><tr data-class="trash" data-result="incorrect">
+          <td>T0449</td><td><a href="thumbnails/T0449.jpg"><img loading="lazy" src="thumbnails/T0449.jpg" alt="test image"></a><small>trash/trash_00349_300e8874.jpg</small></td>
+          <td>trash</td><td>glass</td><td>Incorrect</td>
+          <td>40.4%</td><td>138.0</td>
+          <td></td></tr><tr data-class="trash" data-result="incorrect">
+          <td>T0450</td><td><a href="thumbnails/T0450.jpg"><img loading="lazy" src="thumbnails/T0450.jpg" alt="test image"></a><small>trash/trash_00350_5661cefd.jpg</small></td>
+          <td>trash</td><td>paper</td><td>Incorrect</td>
+          <td>82.7%</td><td>216.6</td>
+          <td></td></tr></tbody></table></div></section>
+<p class="sub">Photos retain their original source provenance in the accompanying results.csv. Near-duplicate matches may be false positives, while missed overlap remains possible because the Kaggle dataset inventory may be more complete than the indexed local folders.</p>
+<script>(()=>{const rows=[...document.querySelectorAll('#rows tr')],c=document.querySelector('#cls'),o=document.querySelector('#outcome'),q=document.querySelector('#q'),s=document.querySelector('#shown');
+function refresh(){let n=0;for(const r of rows){const show=(c.value==='all'||r.dataset.class===c.value)&&(o.value==='all'||r.dataset.result===o.value)&&r.textContent.toLowerCase().includes(q.value.toLowerCase());r.hidden=!show;if(show)n++}s.textContent=' '+n+' of '+rows.length+' shown'}[c,o,q].forEach(e=>e.addEventListener('input',refresh));refresh()})()</script></body></html>

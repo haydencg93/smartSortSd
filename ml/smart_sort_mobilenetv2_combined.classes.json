@@ -1,17 +1,16 @@
 {
   "classes": [
+    "battery",
     "cardboard",
-    "celluloseacetate",
+    "electronics",
     "glass",
-    "metal",
+    "light_bulb",
     "paper",
-    "plastic",
-    "polystyrene",
-    "rubber",
-    "tetrapak",
-    "textile",
+    "plastic_bag",
+    "plastic_container",
     "trash"
   ],
-  "dataset_manifest": "D:\\uiSmartSort\\ml\\raw_data\\source_manifest.json",
-  "init_checkpoint": null
+  "dataset_manifest": "/kaggle/input/datasets/haydengamble/smartsort-day1-focus-20261129/source_manifest.json",
+  "init_checkpoint": "/kaggle/input/datasets/haydengamble/smartsort-day1-focus-20261129/initial_checkpoint/smartsort_init.pth",
+  "plastic_bags_merged_into_trash": false
 }

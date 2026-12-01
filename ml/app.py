@@ -138,6 +138,18 @@ async def classify(file: UploadFile = File(...)):
         confidence, idx = probabilities.max(dim=0)
     material = MATERIAL_CLASSES[int(idx)]
     disposition = UIOWA_RULES[material]
+    # The already-trained nine-class model often confuses glass and rigid plastic.
+    # This opt-in guard does NOT solve high-confidence mistakes; it only prevents
+    # close-call pairs from being routed automatically. Keep default behavior when
+    # the variable is absent, and preserve the four-field response schema.
+    margin = float(os.getenv('SMARTSORT_GLASS_PLASTIC_REVIEW_MARGIN', '0'))
+    if not 0 <= margin <= 1:
+        raise RuntimeError('SMARTSORT_GLASS_PLASTIC_REVIEW_MARGIN must be between 0 and 1')
+    if margin and {'glass', 'plastic_container'}.issubset(MATERIAL_CLASSES):
+        g = float(probabilities[MATERIAL_CLASSES.index('glass')])
+        p = float(probabilities[MATERIAL_CLASSES.index('plastic_container')])
+        if material in {'glass', 'plastic_container'} and abs(g - p) < margin:
+            disposition = 'manual_review'
     # Optional abstention. Disabled by default to preserve existing API behavior;
     # threshold must be calibrated on held-out camera photographs before enabling.
     threshold = float(os.getenv('SMARTSORT_MIN_CONFIDENCE', '0'))

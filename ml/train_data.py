@@ -36,6 +36,49 @@ TRAIN_TRANSFORM = transforms.Compose([
 ])
 EVAL_TRANSFORM = transforms.Compose([transforms.Resize((224, 224)), transforms.ToTensor(), NORMALIZE])
 
+# Explicit opt-in: merge the *training labels* without moving any photographs or
+# rewriting the existing nine-class checkpoint. The next candidate has eight
+# outputs, and its .classes.json remains authoritative for inference.
+def relabel_plastic_bags_as_trash(dataset):
+    if 'plastic_bag' not in dataset.classes:
+        return dataset
+    if 'trash' not in dataset.classes:
+        raise ValueError('Cannot merge plastic_bag without a trash class')
+    old_classes = list(dataset.classes)
+    classes = sorted(set(old_classes) - {'plastic_bag'})
+    new_indices = {label: classes.index('trash' if label == 'plastic_bag' else label)
+                   for label in old_classes}
+    old_to_new = {idx: new_indices[label] for idx, label in enumerate(old_classes)}
+    dataset.samples = [(path, old_to_new[idx]) for path, idx in dataset.samples]
+    dataset.targets = [idx for _, idx in dataset.samples]
+    dataset.imgs = dataset.samples
+    dataset.classes = classes
+    dataset.class_to_idx = {label: i for i, label in enumerate(classes)}
+    return dataset
+
+
+def hard_confusion_loss(logits, targets, classes, margin=0.5):
+    """Margin penalty for observed errors; uses TRAINING labels only.
+
+    No public 450-image benchmark examples are used to compute gradients.
+    Only pairs that exist in the candidate's label set contribute.
+    """
+    pairs = (('plastic_container', 'glass'), ('glass', 'plastic_container'),
+             ('trash', 'glass'), ('cardboard', 'paper'), ('paper', 'cardboard'))
+    losses = []
+    for actual, mistaken in pairs:
+        if actual not in classes or mistaken not in classes:
+            continue
+        right, wrong = classes.index(actual), classes.index(mistaken)
+        selected = targets == right
+        if selected.any():
+            losses.append(torch.relu(logits[selected, wrong] -
+                                     logits[selected, right] + margin))
+    if not losses:
+        return logits.sum() * 0.0
+    return torch.cat(losses).mean()
+
+
 
 def checkpoint_classes(checkpoint, state_dict):
     """A metadata sidecar is authoritative; legacy 6-class models use known order."""
@@ -97,6 +140,14 @@ def main():
     p.add_argument('--batch-size', type=int, default=32)
     p.add_argument('--lr', type=float, default=2e-4)
     p.add_argument('--seed', type=int, default=42)
+    p.add_argument('--merge-plastic-bags-into-trash', action='store_true',
+                   help='Create an eight-class candidate by mapping training plastic bags to trash; no input images move')
+    p.add_argument('--focus-classes', default='cardboard,glass,plastic_container,trash',
+                   help='Comma-separated classes for optional extra sampling weight')
+    p.add_argument('--focus-multiplier', type=float, default=1.0,
+                   help='Training sampler emphasis, 1.0=unchanged, 1.5=moderate emphasis')
+    p.add_argument('--hard-confusion-weight', type=float, default=0.0,
+                   help='Optional pairwise loss for plastic/glass, trash/glass and paper/cardboard; 0=off')
     p.add_argument('--overwrite-output', action='store_true',
                    help='Opt in to overwriting an existing trained checkpoint')
     p.add_argument('--min-val-per-class', type=int, default=5,
@@ -118,6 +169,10 @@ def main():
         p.error('Choose either --from-scratch or --init-checkpoint')
     if args.epochs < 1 or args.batch_size < 1 or args.min_val_per_class < 1 or args.early_stop_patience < 1:
         p.error('epochs and batch size must be positive')
+    if not 1.0 <= args.focus_multiplier <= 3.0:
+        p.error('--focus-multiplier must be between 1.0 and 3.0')
+    if not 0.0 <= args.hard_confusion_weight <= 2.0:
+        p.error('--hard-confusion-weight must be between 0 and 2.0')
     if incoming:
         # Import FIRST, so the following training pass includes ALL past images.
         # This safely MOVES the source directory under raw_data/sources.
@@ -142,6 +197,11 @@ def main():
 
     train = datasets.ImageFolder(args.data / 'train', transform=TRAIN_TRANSFORM)
     val = datasets.ImageFolder(args.data / 'val', transform=EVAL_TRANSFORM)
+    source_classes = list(train.classes)
+    if args.merge_plastic_bags_into_trash:
+        train = relabel_plastic_bags_as_trash(train)
+        val = relabel_plastic_bags_as_trash(val)
+        print('Explicit label merge: plastic_bag -> trash (training labels only).')
     classes = train.classes
     if val.classes != classes:
         raise ValueError(f'Different train and validation labels: {classes} vs {val.classes}')
@@ -157,7 +217,7 @@ def main():
     manifest_path = args.data / 'source_manifest.json'
     if manifest_path.is_file():
         manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
-        if manifest.get('classes') != classes:
+        if manifest.get('classes') != source_classes:
             raise ValueError('Class folders do not match setup_data.py source_manifest.json')
         if 'not verified CC0' in manifest.get('license_policy', ''):
             print('WARNING: Combined dataset includes MIT/unknown-license images; not CC0-only.')
@@ -177,7 +237,16 @@ def main():
     # handful of photos must not be repeated hundreds of times each epoch.
     inverse_root = np.sqrt(counts.mean() / counts)
     inverse_root = np.clip(inverse_root, 0.5, 4.0)
-    sample_weights = [float(inverse_root[y]) for y in train.targets]
+    focus_classes = {x.strip() for x in args.focus_classes.split(',') if x.strip()}
+    unknown_focus = focus_classes - set(classes)
+    if unknown_focus and args.focus_multiplier != 1.0:
+        raise ValueError(f'Unknown focus classes: {sorted(unknown_focus)}')
+    sample_weights = [float(inverse_root[y]) *
+                      (args.focus_multiplier if classes[y] in focus_classes else 1.0)
+                      for y in train.targets]
+    if args.focus_multiplier > 1:
+        print('Focused sampling:', sorted(focus_classes & set(classes)),
+              'x', args.focus_multiplier)
     sampler = WeightedRandomSampler(sample_weights, num_samples=len(train),
                                     replacement=True)
     train_loader = DataLoader(train, batch_size=args.batch_size, sampler=sampler,
@@ -221,7 +290,11 @@ def main():
         for images, labels in train_loader:
             images, labels = images.to(device), labels.to(device)
             optimizer.zero_grad(set_to_none=True)
-            loss = loss_fn(model(images), labels)
+            logits = model(images)
+            loss = loss_fn(logits, labels)
+            if args.hard_confusion_weight:
+                loss = loss + args.hard_confusion_weight * hard_confusion_loss(
+                    logits, labels, classes)
             loss.backward()
             optimizer.step()
             running_loss += loss.item() * len(labels)
@@ -265,6 +338,7 @@ def main():
                 'classes': classes,
                 'dataset_manifest': str(manifest_path.resolve()) if manifest_path.exists() else None,
                 'init_checkpoint': str(args.init_checkpoint) if args.init_checkpoint else None,
+                'plastic_bags_merged_into_trash': bool(args.merge_plastic_bags_into_trash),
             }, indent=2), encoding='utf-8')
         else:
             patience += 1
@@ -278,6 +352,10 @@ def main():
         'init_checkpoint': str(args.init_checkpoint) if args.init_checkpoint else None,
         'pretraining': ('prior_checkpoint' if args.init_checkpoint else 'none' if args.from_scratch
                         else 'torchvision_imagenet'),
+        'plastic_bags_merged_into_trash': bool(args.merge_plastic_bags_into_trash),
+        'focus_multiplier': args.focus_multiplier,
+        'focus_classes': sorted(focus_classes & set(classes)),
+        'hard_confusion_weight': args.hard_confusion_weight,
     }, indent=2), encoding='utf-8')
     print('Saved best checkpoint:', args.output)
     print('Class order saved:', args.output.with_suffix('.classes.json'))

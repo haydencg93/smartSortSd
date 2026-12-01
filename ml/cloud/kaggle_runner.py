@@ -159,10 +159,31 @@ def main():
         setup_data.prepare(raw_data=output_raw)
         data_root = output_raw
     output = WORK_ROOT / f"{MODEL_NAME}.pth"
-    # No --init-checkpoint: intentionally fresh ImageNet-pretrained model on all sources.
+    # Legacy kernels retain their original fresh-training behavior. Focused
+    # kernels explicitly opt into private checkpoint-based fine-tuning.
     cmd = [sys.executable, str(src_dir / "train_data.py"),
            "--data", str(data_root), "--output", str(output),
            "--epochs", str(config["epochs"]), "--batch-size", str(config["batch_size"])]
+    initial_sha = None
+    if config.get("fine_tune", False):
+        initial = data_root / "initial_checkpoint" / "smartsort_init.pth"
+        initial_labels = initial.with_suffix('.classes.json')
+        if not initial.is_file() or not initial_labels.is_file():
+            raise RuntimeError("Fine-tuning requested but the private dataset bundle "
+                               "is missing initial_checkpoint/smartsort_init.pth "
+                               "and/or its .classes.json. Repack with --init-checkpoint.")
+        initial_sha = hashlib.sha256(initial.read_bytes()).hexdigest()
+        cmd.extend(["--init-checkpoint", str(initial)])
+    if config.get("merge_plastic_bags", False):
+        cmd.append("--merge-plastic-bags-into-trash")
+    if config.get("focus_multiplier", 1.0) != 1.0:
+        cmd.extend(["--focus-multiplier", str(config["focus_multiplier"])])
+    if config.get("focus_classes"):
+        cmd.extend(["--focus-classes", config["focus_classes"]])
+    if config.get("hard_confusion_weight", 0.0):
+        cmd.extend(["--hard-confusion-weight", str(config["hard_confusion_weight"])])
+    if config.get("fine_tune", False):
+        cmd.extend(["--lr", str(config.get("lr", 5e-5))])
     print("Starting existing Smart Sort train_data.py:", cmd, flush=True)
     subprocess.run(cmd, check=True, cwd=WORK_ROOT)
     expected = [output, output.with_suffix(".classes.json"), output.with_suffix(".metrics.json")]
@@ -175,13 +196,18 @@ def main():
         "mode": config["mode"],
         "epochs": config["epochs"],
         "batch_size": config["batch_size"],
+        "fine_tune": bool(config.get("fine_tune", False)),
+        "initial_checkpoint_sha256": initial_sha,
+        "plastic_bags_merged_into_trash": bool(config.get("merge_plastic_bags", False)),
+        "focus_multiplier": config.get("focus_multiplier", 1.0),
+        "hard_confusion_weight": config.get("hard_confusion_weight", 0.0),
         "model_sha256": hashlib.sha256(output.read_bytes()).hexdigest(),
         "training_source_sha256": hashlib.sha256(EMBEDDED_SOURCES["train_data.py"].encode()).hexdigest(),
         "setup_source_sha256": hashlib.sha256(EMBEDDED_SOURCES["setup_data.py"].encode()).hexdigest(),
     }
     (WORK_ROOT / "cloud_run.json").write_text(json.dumps(record, indent=2), encoding="utf-8")
     if config["mode"] == "raw":
-        # This is the temporary working copy, not Kaggle's immutable input or D:.
+        # This is the temporary Kaggle working copy, not the immutable input.
         # Remove it so Kaggle saves only the model outputs, not rebuilt images.
         shutil.rmtree(WORK_ROOT / "raw_data")
     # If the prepared ZIP was not automatically expanded by Kaggle, the fallback
@@ -193,5 +219,112 @@ def main():
     print("Run provenance:", record, flush=True)
 
 
+def find_benchmark_root(dataset_mount):
+    """Support Kaggle auto-extracted archives and ZIP files preserved on mounts."""
+    pending = [(dataset_mount, 0)]
+    while pending:
+        parent, depth = pending.pop(0)
+        if (parent / 'manifest.csv').is_file() and (parent / 'images').is_dir():
+            return parent
+        if depth < 4:
+            pending.extend((p, depth + 1) for p in sorted(parent.iterdir())
+                           if p.is_dir())
+    archives = sorted(dataset_mount.rglob('smartsort_450_benchmark.zip'))
+    if len(archives) != 1:
+        raise RuntimeError(f'No benchmark/manifest.csv + images/ or single 450 ZIP in {dataset_mount}')
+    target = WORK_ROOT / '_benchmark_extract'
+    target.mkdir(parents=True, exist_ok=False)
+    with zipfile.ZipFile(archives[0]) as archive:
+        for info in archive.infolist():
+            candidate = (target / info.filename).resolve()
+            if not candidate.is_relative_to(target.resolve()):
+                raise RuntimeError('Invalid ZIP path traversal')
+        archive.extractall(target)
+    return find_benchmark_root(target)
+
+
+def find_benchmark_model(kernel_source, benchmark_mount):
+    """Select the named training kernel's output, never the original nine-class model."""
+    source_slug = kernel_source.split('/')[-1]
+    # Kaggle mounts notebook output under its slug (sometimes inside owner/...).
+    roots = [p for p in INPUT_ROOT.iterdir() if p.is_dir() and source_slug in p.name]
+    roots.extend(p for p in INPUT_ROOT.glob('*/*') if p.is_dir() and source_slug in p.name)
+    roots.extend(p for p in INPUT_ROOT.glob('*/*/*') if p.is_dir() and source_slug in p.name)
+    seen = set()
+    candidates = []
+    for root in roots:
+        if root.resolve() in seen or root.resolve() == benchmark_mount.resolve():
+            continue
+        seen.add(root.resolve())
+        candidates.extend(root.rglob(f'{MODEL_NAME}.pth'))
+    candidates = [p for p in candidates if p.with_suffix('.classes.json').is_file()]
+    unique = list({p.resolve():p for p in candidates}.values())
+    if len(unique) != 1:
+        raise RuntimeError(f'Expected exactly one candidate checkpoint from kernel {kernel_source}; '
+                           f'found {len(unique)}. Mounted input dirs: '
+                           f'{[p.name for p in INPUT_ROOT.iterdir() if p.is_dir()]}')
+    return unique[0]
+
+
+def portable_benchmark_report(result_dir, root):
+    """Create local thumbnails and replace Kaggle-only image URLs in the HTML report."""
+    import csv
+    import html as html_lib
+    from PIL import Image, ImageOps
+    report = result_dir / 'SmartSort_450_Material_Only_Report.html'
+    thumbs = result_dir / 'thumbnails'
+    thumbs.mkdir(exist_ok=True)
+    body = report.read_text(encoding='utf-8')
+    with (result_dir / 'results.csv').open(newline='', encoding='utf-8') as f:
+        for row in csv.DictReader(f):
+            source = (root / 'images' / row['image']).resolve()
+            if not source.is_file():
+                raise RuntimeError(f'Original benchmark image missing: {source}')
+            thumb_name = row['id'] + '.jpg'
+            thumb = thumbs / thumb_name
+            with Image.open(source) as opened:
+                im = ImageOps.exif_transpose(opened).convert('RGB')
+                im.thumbnail((192, 152))
+                im.save(thumb, format='JPEG', quality=78, optimize=True)
+            body = body.replace(html_lib.escape(source.as_uri(), quote=True),
+                                f'thumbnails/{thumb_name}')
+    report.write_text(body, encoding='utf-8')
+    print(f'Portable report: {report} ({len(list(thumbs.iterdir()))} thumbnails)', flush=True)
+
+
+def run_benchmark():
+    """Cloud inference only: no training, no checkpoint update, CPU is sufficient."""
+    config = KAGGLE_CONFIG
+    dataset_mount = resolve_dataset_mount(config['dataset_ref'])
+    root = find_benchmark_root(dataset_mount)
+    checkpoint = find_benchmark_model(config['kernel_source'], dataset_mount)
+    output = WORK_ROOT / 'smartsort_450_results'
+    script_dir = WORK_ROOT / '_smartsort_benchmark_code'
+    script_dir.mkdir(exist_ok=False)
+    script = script_dir / 'evaluate_downloaded_450.py'
+    script.write_text(EMBEDDED_SOURCES['evaluate_downloaded_450.py'], encoding='utf-8')
+    command = [sys.executable, str(script), '--root', str(root),
+               '--checkpoint', str(checkpoint), '--device', 'cpu',
+               '--threads', '4', '--output', str(output)]
+    index = root / 'training_hash_index.csv'
+    if index.is_file():
+        command.extend(['--training-index', str(index)])
+    print('Running inference-only benchmark using:', checkpoint, flush=True)
+    subprocess.run(command, check=True, cwd=WORK_ROOT)
+    portable_benchmark_report(output, root)
+    provenance = {'training_performed': False, 'source_kernel': config['kernel_source'],
+                  'dataset': config['dataset_ref'],
+                  'checkpoint_sha256': hashlib.sha256(checkpoint.read_bytes()).hexdigest(),
+                  'completed_at_utc': datetime.now(timezone.utc).isoformat()}
+    (output / 'cloud_provenance.json').write_text(json.dumps(provenance, indent=2), encoding='utf-8')
+    shutil.rmtree(script_dir)
+    if (WORK_ROOT / '_benchmark_extract').is_dir():
+        shutil.rmtree(WORK_ROOT / '_benchmark_extract')
+    print('BENCHMARK COMPLETE, no training:', output, flush=True)
+
+
 if __name__ == "__main__":
-    main()
+    if KAGGLE_CONFIG.get('mode') == 'benchmark':
+        run_benchmark()
+    else:
+        main()

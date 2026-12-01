@@ -1,0 +1,7 @@
+{
+  "training_performed": false,
+  "source_kernel": "haydengamble/smartsort-day1-trainer-20261129",
+  "dataset": "haydengamble/smartsort-450-cloud-data-20261130",
+  "checkpoint_sha256": "e8cfa94b4ef9d79892fbdd85e2b83620d49d7c66518661b1e5dc365df9ed6959",
+  "completed_at_utc": "2026-12-01T05:36:26.151338+00:00"
+}

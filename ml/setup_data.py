@@ -3,6 +3,8 @@
   python setup_data.py                        # reprocess ALL registered sources
   python setup_data.py "New Dataset Folder"   # import/move new source and reprocess ALL
   python setup_data.py "data_6class" --license MIT --allow-non-cc0
+  python setup_data.py "RealWaste" --license CC-BY-NC-SA-4.0 --allow-non-cc0 \
+      --source-url https://github.com/sam-single/realwaste --dry-run
 
 A successful import MOVES the original source directory into raw_data/sources
 (on the same drive), or copies and byte-verifies it when Windows denies rename. Nothing is permanently deleted: even unmapped HITL JSON
@@ -36,6 +38,30 @@ CLASSES = ('battery', 'cardboard', 'carton', 'electronics', 'glass', 'light_bulb
            'metal_can', 'paper', 'plastic_bag', 'plastic_container', 'rubber', 'trash')
 EXTENSIONS = {'.png', '.jpg', '.jpeg', '.jfif', '.webp', '.bmp', '.tif', '.tiff', '.gif'}
 HITL_URL = 'https://humansintheloop.org/resources/datasets/recycling-dataset/'
+# Attribution is stored directly in source_manifest.json/sources.json; no new
+# license README is required. UCI's RealWaste listing says CC BY 4.0, but the
+# original author's repository describes CC BY-NC-SA 4.0. Treat as the latter
+# for experiments until the rights holder resolves the conflict. Attribution
+# alone does NOT waive NonCommercial or ShareAlike restrictions.
+REALWASTE_SOURCE_URL = 'https://github.com/sam-single/realwaste'
+REALWASTE_ATTRIBUTION = {
+    'dataset': 'RealWaste',
+    'authors': 'Sam Single, Saeid Iranmanesh, Raad Raad',
+    'doi': 'https://doi.org/10.24432/C5SS4G',
+    'license_url': 'https://creativecommons.org/licenses/by-nc-sa/4.0/',
+    'original_repository': REALWASTE_SOURCE_URL,
+    'license_notice': ('UCI lists CC BY 4.0; the authors original GitHub repository '
+                       'lists CC BY-NC-SA 4.0. Use the more restrictive conditions '
+                       'until the rights holder clarifies; noncommercial use only.'),
+    'plastic_label_policy': ('RealWaste generic Plastic images are NOT automatically '
+                             'mapped to plastic_container: manually review rigid containers.'),
+}
+
+
+def is_realwaste_source(folder, source_url=''):
+    name = Path(folder).name.lower().replace('_', '').replace('-', '').replace(' ', '')
+    return 'realwaste' in name or 'realwaste' in str(source_url).lower()
+
 # Conservative allowlist: do NOT map generic 'plastic', 'metal', 'aluminum',
 # 'PET', 'other', 'mixed', 'paper pack', or 'cellulose acetate' to these classes.
 # CLICK's 'Plastic Packet' / 'Silver Foil' are everyday landfill examples.
@@ -729,6 +755,12 @@ def license_for(folder, supplied, allow_non_cc0):
         license_name = 'CC0'  # Publisher-declared for this particular dataset.
     else:
         license_name = 'UNVERIFIED'
+    if is_realwaste_source(folder):
+        # Do not permit an accidentally permissive CC0/CC-BY claim for RealWaste.
+        if license_name != 'CC-BY-NC-SA-4.0':
+            raise ValueError('RealWaste has conflicting UCI/original-source licenses; '
+                             'use --license CC-BY-NC-SA-4.0 with --allow-non-cc0 '
+                             'until the rights holder clarifies.')
     if license_name not in ('CC0', 'CC0-1.0', 'PUBLIC-DOMAIN') and not allow_non_cc0:
         raise ValueError(f'{folder.name}: license {license_name} is not verified CC0. '
                          'For old MIT TrashNet data use --license MIT --allow-non-cc0; '
@@ -765,7 +797,9 @@ def _read_registered_sources(root, allow_non_cc0):
             found.append({'path': directory, 'folder': directory.name,
                           'license': lic, 'kind': kind,
                           'source_url': meta.get('source_url', ''),
-                          'non_cc0_opt_in': bool(meta.get('non_cc0_opt_in', False))})
+                          'non_cc0_opt_in': bool(meta.get('non_cc0_opt_in', False)),
+                          'attribution': meta.get('attribution',
+                              REALWASTE_ATTRIBUTION if is_realwaste_source(directory, meta.get('source_url','')) else {})})
     return found
 
 
@@ -781,7 +815,7 @@ def _unique_destination(root, name):
 
 
 def _install_prepared(source, destination):
-    """Publish a prepared entry, tolerating Windows USB directory-rename denials.
+    """Publish a prepared entry, tolerating Windows directory-rename denials.
 
     Windows occasionally refuses directory renames on removable media even when
     there is no conflicting destination. In that case copy the staged directory
@@ -822,7 +856,7 @@ def _publish(stage, root):
 
     On Windows, renaming a staged nonempty directory to raw_data/val can return
     WinError 5 even after moving the previous directory to a backup. A verified
-    copy fallback handles that specific removable-drive behavior.
+    copy fallback handles platform-specific directory rename restrictions.
     """
     backup = root / '.previous_prepared'
     if backup.exists():
@@ -945,10 +979,13 @@ def prepare(raw_data=Path('raw_data'), add=None, license_name=None,
             raise ValueError('New dataset must be outside raw_data, except for a '
                              'direct legacy source folder such as raw_data/dataset-resized')
         kind, lic = license_for(add, license_name, allow_non_cc0)
+        if is_realwaste_source(add, source_url) and lic != 'CC-BY-NC-SA-4.0':
+            raise ValueError('RealWaste must be declared as CC-BY-NC-SA-4.0 '
+                             'until the original author and UCI clarify the license.')
         if raw_data.exists() and os.stat(add).st_dev != os.stat(raw_data).st_dev:
             raise ValueError('New dataset and raw_data must be on the same drive. '
-                             'Move the source to the D: drive before importing; '
-                             'this prevents risky cross-drive copy-and-delete behavior.')
+                             'Keep both under the Smart Sort repository on C: to '
+                             'avoid unsafe cross-drive moves.')
     raw_data.mkdir(parents=True, exist_ok=True)
     sources_dir = raw_data / 'sources'
     sources_dir.mkdir(exist_ok=True)
@@ -961,7 +998,8 @@ def prepare(raw_data=Path('raw_data'), add=None, license_name=None,
         upcoming = {'path': add, 'folder': dest.name, 'license': lic,
                     'kind': kind, 'source_url': source_url,
                     'non_cc0_opt_in': bool(allow_non_cc0 and lic not in
-                                            ('CC0', 'CC0-1.0', 'PUBLIC-DOMAIN'))}
+                                            ('CC0', 'CC0-1.0', 'PUBLIC-DOMAIN')),
+                    'attribution': REALWASTE_ATTRIBUTION if is_realwaste_source(add, source_url) else {}}
     source_infos = registered + ([upcoming] if upcoming else [])
     if not source_infos:
         raise ValueError('No sources in raw_data/sources yet. Import your original '
@@ -976,7 +1014,7 @@ def prepare(raw_data=Path('raw_data'), add=None, license_name=None,
     origin_records = defaultdict(list)
     class_counts = Counter()
     hash_buckets = defaultdict(set)
-    # Stage on D: inside raw_data to avoid filling the C: drive.
+    # Stage in the selected raw_data directory on the same drive.
     with tempfile.TemporaryDirectory(prefix='.setup_stage_', dir=raw_data) as tmp:
         stage = Path(tmp) / 'prepared'
         scratch = stage / '.unsplit'
@@ -1129,7 +1167,8 @@ def prepare(raw_data=Path('raw_data'), add=None, license_name=None,
         source_metadata = [
             {'folder': x['folder'], 'license': x['license'],
              'kind': x['kind'], 'source_url': x.get('source_url',''),
-             'non_cc0_opt_in': x['non_cc0_opt_in']}
+             'non_cc0_opt_in': x['non_cc0_opt_in'],
+             'attribution': x.get('attribution', {})}
             for x in source_infos]
         manifest = {
             'classes': classes,
@@ -1183,9 +1222,9 @@ def main():
     p.add_argument('--add', type=Path, help='Alternative to positional new_dataset')
     p.add_argument('--raw-data', type=Path, default=Path('raw_data'),
                    help='ONE permanent storage directory; default raw_data')
-    p.add_argument('--license', help='License of new source: CC0, PUBLIC-DOMAIN, MIT, etc')
+    p.add_argument('--license', help='Source license, e.g. CC0 or CC-BY-NC-SA-4.0 for RealWaste')
     p.add_argument('--allow-non-cc0', action='store_true',
-                   help='Explicitly accept an MIT/unverified original dataset')
+                   help='Explicitly opt in to non-CC0 terms including RealWaste noncommercial restrictions')
     p.add_argument('--seed', type=int, default=42)
     p.add_argument('--val-fraction', type=float, default=0.20)
     p.add_argument('--source-url', default='', help='Original URL for attribution in data provenance')

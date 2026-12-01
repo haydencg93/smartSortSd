@@ -2,9 +2,13 @@
 """Make a PRIVATE Kaggle upload bundle from Smart Sort's existing raw_data.
 
 Only packs local files; does not upload, move, or delete originals. Everything is
-streamed to the selected destination (use your D: flash drive, not full C:).
+streamed to the selected destination (keep all outputs on C: in Smart Sort).
+With --init-checkpoint, also bundles a COPY of the existing checkpoint and its
+classes.json for a private Kaggle fine-tuning run. Input files are unchanged.
 """
 import argparse
+import csv
+from collections import Counter
 import json
 import shutil
 import zipfile
@@ -12,6 +16,10 @@ from pathlib import Path
 
 
 def pack(args):
+    if args.mode == "benchmark":
+        return pack_benchmark(args)
+    if not args.raw_data:
+        raise SystemExit("--raw-data is required for prepared/raw modes")
     raw = Path(args.raw_data).expanduser().resolve()
     dest = Path(args.destination).expanduser().resolve()
     if not raw.is_dir():
@@ -40,6 +48,23 @@ def pack(args):
     meta_file = dest / "dataset-metadata.json"
     if archive.exists() or meta_file.exists():
         raise SystemExit("Output ZIP or metadata already exists. Use a new empty output folder to protect older uploads.")
+    init_checkpoint = Path(args.init_checkpoint).expanduser().resolve() if getattr(args, 'init_checkpoint', None) else None
+    if init_checkpoint:
+        sidecar = init_checkpoint.with_suffix('.classes.json')
+        if not init_checkpoint.is_file() or not sidecar.is_file():
+            raise SystemExit('Fine-tuning requires existing .pth and matching .classes.json sidecar')
+        import torch
+        try:
+            checkpoint_state = torch.load(init_checkpoint, map_location='cpu', weights_only=True)
+            if 'model_state_dict' in checkpoint_state:
+                checkpoint_state = checkpoint_state['model_state_dict']
+            outputs = checkpoint_state['classifier.1.weight'].shape[0]
+            metadata = json.loads(sidecar.read_text(encoding='utf-8'))
+            labels = metadata['classes'] if isinstance(metadata, dict) else metadata
+            if not isinstance(labels, list) or len(labels) != outputs:
+                raise ValueError('Class sidecar does not match checkpoint output count')
+        except (KeyError, ValueError, RuntimeError, TypeError) as exc:
+            raise SystemExit(f'Invalid initial checkpoint: {exc}') from exc
     n_files = 0
     with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=1, allowZip64=True) as z:
         for folder in folders:
@@ -52,6 +77,11 @@ def pack(args):
             if p.is_file():
                 z.write(p, arcname=file)
                 n_files += 1
+        if init_checkpoint:
+            # Fixed artifact names simplify resolution in Kaggle's read-only mount.
+            z.write(init_checkpoint, 'initial_checkpoint/smartsort_init.pth')
+            z.write(sidecar, 'initial_checkpoint/smartsort_init.classes.json')
+            n_files += 2
     if n_files == 0:
         archive.unlink(missing_ok=True)
         raise SystemExit("Nothing to package")
@@ -82,12 +112,79 @@ def pack(args):
     print("No dataset was uploaded and no input data was changed.")
 
 
+def pack_benchmark(args):
+    """Package only the existing 450 held-out images and labels; no model/training data."""
+    if not args.benchmark_root:
+        raise SystemExit("--benchmark-root is required for benchmark mode")
+    root = args.benchmark_root.expanduser().resolve()
+    dest = Path(args.destination).expanduser().resolve()
+    manifest = root / 'manifest.csv'
+    images = root / 'images'
+    if not manifest.is_file() or not images.is_dir():
+        raise SystemExit(f"Missing benchmark manifest.csv or images/ under {root}")
+    if root == dest or root in dest.parents:
+        raise SystemExit("Output must be outside the 450-image benchmark root")
+    classes = {'battery', 'cardboard', 'electronics', 'glass', 'light_bulb',
+               'paper', 'plastic_bag', 'plastic_container', 'trash'}
+    counts = Counter()
+    selected = []
+    ids, paths = set(), set()
+    with manifest.open(newline='', encoding='utf-8-sig') as stream:
+        rows = list(csv.DictReader(stream))
+    for row in rows:
+        label = row.get('expected_material', '').strip()
+        relative = Path(row.get('image', '').replace('\\', '/'))
+        row_id = row.get('id', '').strip()
+        if (label not in classes or relative.is_absolute() or '..' in relative.parts
+                or len(relative.parts) != 2 or relative.parts[0] != label
+                or relative.suffix.lower() not in {'.jpg', '.jpeg', '.png', '.webp', '.bmp'}):
+            raise SystemExit(f"Invalid benchmark label/path: {row}")
+        image = images / relative
+        if not image.is_file() or not row_id or row_id in ids or relative.as_posix() in paths:
+            raise SystemExit(f"Missing or duplicated benchmark image/id: {relative}")
+        ids.add(row_id)
+        paths.add(relative.as_posix())
+        counts[label] += 1
+        selected.append((image, relative))
+    if len(rows) < 450 or any(counts[c] < 50 for c in classes):
+        raise SystemExit(f"Need 50 images per class (450 total): {dict(counts)}")
+    dest.mkdir(parents=True, exist_ok=True)
+    archive = dest / 'smartsort_450_benchmark.zip'
+    meta_file = dest / 'dataset-metadata.json'
+    if archive.exists() or meta_file.exists():
+        raise SystemExit('Benchmark upload already exists; use a new destination to avoid overwriting')
+    with zipfile.ZipFile(archive, 'w', compression=zipfile.ZIP_DEFLATED,
+                         compresslevel=1, allowZip64=True) as bundle:
+        bundle.write(manifest, 'benchmark/manifest.csv')
+        for image, relative in selected:
+            bundle.write(image, 'benchmark/images/' + relative.as_posix())
+        for extra in ('training_hash_index.csv', 'public_sources.csv'):
+            path = root / extra
+            if path.is_file():
+                bundle.write(path, 'benchmark/' + extra)
+    meta_file.write_text(json.dumps({
+        'title': args.title if args.title != 'Smart Sort Private Training Images'
+                 else 'Smart Sort Private 450-Image Benchmark',
+        'id': f'{args.owner}/{args.slug}',
+        'licenses': [{'name': 'other'}],
+        'description': ('PRIVATE inference-only Smart Sort evaluation images. '
+                        'Mixed third-party public image sources and provisional, unreviewed labels. '
+                        'Not a training dataset; do not redistribute without reviewing source licenses.')
+    }, indent=2), encoding='utf-8')
+    print(f'Packaged {len(selected)} benchmark images ({dict(counts)}) into {archive}')
+    print(f'Archive size: {archive.stat().st_size / (1024*1024):.1f} MiB')
+    print('No model weights, training images, or existing results changed.')
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--raw-data", required=True)
+    parser.add_argument("--raw-data", help="Training dataset root for prepared/raw mode")
+    parser.add_argument("--benchmark-root", type=Path, help="Existing heldout_450 folder with manifest.csv and images/")
     parser.add_argument("--destination", required=True)
     parser.add_argument("--owner", required=True, help="Kaggle username")
     parser.add_argument("--slug", required=True, help="e.g. smart-sort-prepared")
-    parser.add_argument("--mode", choices=["prepared", "raw"], default="prepared")
+    parser.add_argument("--mode", choices=["prepared", "raw", "benchmark"], default="prepared")
     parser.add_argument("--title", default="Smart Sort Private Training Images")
+    parser.add_argument("--init-checkpoint", type=Path,
+                        help="Existing .pth and .classes.json to INCLUDE as a private fine-tuning input")
     pack(parser.parse_args())

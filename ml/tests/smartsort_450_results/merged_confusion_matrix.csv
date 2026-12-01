@@ -1,0 +1,9 @@
+actual\predicted,battery,cardboard,electronics,glass,light_bulb,paper,plastic_container,trash
+battery,0,8,15,14,0,4,0,9
+cardboard,0,29,1,6,0,5,0,9
+electronics,0,4,41,1,0,0,0,4
+glass,0,1,3,33,0,1,0,12
+light_bulb,0,1,8,12,0,1,0,28
+paper,0,6,2,0,0,40,0,2
+plastic_container,0,7,7,31,1,1,0,3
+trash,0,7,3,31,0,11,0,48

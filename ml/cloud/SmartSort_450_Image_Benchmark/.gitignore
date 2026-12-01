@@ -1,0 +1,4 @@
+# Downloaded benchmark image candidates / review manifests / reports are local.
+heldout_450/
+__pycache__/
+.pytest_cache/

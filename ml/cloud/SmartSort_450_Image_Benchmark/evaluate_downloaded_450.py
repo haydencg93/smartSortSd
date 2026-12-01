@@ -1,0 +1,334 @@
+"""Run the EXISTING 9-class Smart Sort checkpoint on 450 public test photos.
+
+Inference only. This script never trains, saves weights, modifies images,
+changes a manifest, or marks any label as human-reviewed.
+
+The CSV/HTML score is *provisional material-label agreement*, not an
+independent certified benchmark or item-verified UIowa disposal accuracy.
+"""
+from __future__ import annotations
+
+import argparse
+import base64
+import csv
+import hashlib
+import html
+import io
+import json
+import math
+import statistics
+import time
+from collections import Counter
+from datetime import datetime, timezone
+from pathlib import Path
+
+CLASSES = ('battery', 'cardboard', 'electronics', 'glass', 'light_bulb',
+           'paper', 'plastic_bag', 'plastic_container', 'trash')
+SUPPORTED = {'.jpg', '.jpeg', '.png', '.bmp', '.webp'}
+SCRIPT_DIR = Path(__file__).resolve().parent
+DEFAULT_ROOT = SCRIPT_DIR / 'heldout_450'
+DEFAULT_CHECKPOINT = SCRIPT_DIR.parents[1] / 'smart_sort_mobilenetv2_combined.pth'
+FIELDS = ('id', 'image', 'expected_material', 'predicted_material', 'correct',
+          'confidence', 'elapsed_ms', 'source_dataset', 'source_index', 'sha256',
+          'exact_training_overlap', 'near_training_overlap', 'error')
+
+
+def digest(path: Path):
+    h = hashlib.sha256()
+    with path.open('rb') as stream:
+        for part in iter(lambda: stream.read(1024 * 1024), b''):
+            h.update(part)
+    return h.hexdigest()
+
+
+def dhash(path: Path):
+    from PIL import Image, ImageOps
+    with Image.open(path) as source:
+        im = ImageOps.exif_transpose(source).convert('L').resize((9,8))
+        px = im.load()
+        value = 0
+        for y in range(8):
+            for x in range(8):
+                value = (value << 1) | int(px[x, y] > px[x+1, y])
+    return value
+
+
+def load_manifest(path: Path, root: Path, min_per_class: int=50):
+    if not path.is_file():
+        raise ValueError(f'Missing manifest: {path}')
+    if not root.is_dir():
+        raise ValueError(f'Missing images directory: {root}')
+    with path.open(newline='', encoding='utf-8-sig') as stream:
+        items = list(csv.DictReader(stream))
+    ids, paths, counts = set(), set(), Counter()
+    for row in items:
+        label = row.get('expected_material', '').strip()
+        rel = Path(row.get('image', ''))
+        if label not in CLASSES or rel.is_absolute() or '..' in rel.parts or len(rel.parts)<2:
+            raise ValueError(f'Bad label/image path in manifest: {row}')
+        if rel.parts[0] != label:
+            raise ValueError(f'Manifest label and image folder disagree: {row["image"]}')
+        if rel.suffix.lower() not in SUPPORTED:
+            raise ValueError(f'Unsupported image type: {rel}')
+        if not (root / rel).is_file():
+            raise ValueError(f'Missing downloaded image: {root / rel}')
+        if not row.get('id') or row['id'] in ids or rel.as_posix() in paths:
+            raise ValueError('Duplicate/missing manifest id or image path')
+        ids.add(row['id']); paths.add(rel.as_posix()); counts[label] += 1
+    missing = {label:counts[label] for label in CLASSES if counts[label]<min_per_class}
+    if len(items)<min_per_class*len(CLASSES) or missing:
+        raise ValueError(f'Need at least {min_per_class} per class; found: {dict(counts)}')
+    return items
+
+
+def load_index(path: Path | None):
+    if path is None:
+        return set(), []
+    if not path.is_file():
+        raise ValueError(f'Training fingerprint index does not exist: {path}')
+    hashes, hashes64 = set(), []
+    with path.open(newline='', encoding='utf-8-sig') as stream:
+        for row in csv.DictReader(stream):
+            sha = row.get('sha256', '').strip().lower()
+            dh = row.get('dhash', '').strip().lower()
+            if len(sha)==64 and all(c in '0123456789abcdef' for c in sha):
+                hashes.add(sha)
+            if len(dh)==16 and all(c in '0123456789abcdef' for c in dh):
+                hashes64.append(int(dh,16))
+    if not hashes:
+        raise ValueError('Training index had no usable SHA256 hashes')
+    return hashes, list(set(hashes64))
+
+
+def load_model(checkpoint: Path, device: str):
+    import torch
+    from torchvision import models, transforms
+    if not checkpoint.is_file():
+        raise ValueError(f'Model checkpoint not found: {checkpoint}')
+    sidecar = checkpoint.with_suffix('.classes.json')
+    if not sidecar.is_file():
+        raise ValueError(f'Checkpoint class metadata not found: {sidecar}')
+    parsed = json.loads(sidecar.read_text(encoding='utf-8-sig'))
+    labels = parsed.get('classes') if isinstance(parsed, dict) else parsed
+    if labels != list(CLASSES):
+        raise ValueError(f'Unexpected class order in {sidecar}: {labels!r}')
+    weights = torch.load(checkpoint, map_location='cpu', weights_only=True)
+    if isinstance(weights, dict) and 'model_state_dict' in weights:
+        weights = weights['model_state_dict']
+    layer = weights.get('classifier.1.weight')
+    if layer is None or tuple(layer.shape) != (9,1280):
+        raise ValueError('Expected the trained 9-class MobileNetV2 checkpoint')
+    model = models.mobilenet_v2(weights=None)
+    model.classifier[1] = torch.nn.Linear(model.last_channel,9)
+    model.load_state_dict(weights, strict=True)
+    model.eval().to(device)
+    preprocessing = transforms.Compose([
+        transforms.Resize((224,224)), transforms.ToTensor(),
+        transforms.Normalize([.485,.456,.406],[.229,.224,.225]),
+    ])
+    return model, preprocessing
+
+
+def predict(model, preprocessing, image: Path, device: str):
+    import torch
+    from PIL import Image, ImageOps
+    with Image.open(image) as source:
+        x = preprocessing(ImageOps.exif_transpose(source).convert('RGB')).unsqueeze(0).to(device)
+    with torch.inference_mode():
+        probs = torch.softmax(model(x), dim=1)[0]
+        confidence, index = probs.max(dim=0)
+    return CLASSES[int(index)], float(confidence)
+
+
+def stats(rows):
+    total=len(rows)
+    per={}
+    matrix={a:{p:0 for p in CLASSES} for a in CLASSES}
+    correct_total=0
+    for cls in CLASSES:
+        these=[r for r in rows if r['expected_material']==cls]
+        correct=sum(str(r['correct']).strip().lower() in ('true','1','yes') for r in these)
+        count=len(these)
+        correct_total+=correct
+        per[cls]={
+            'images_tested':count, 'correct':correct, 'incorrect':count-correct,
+            'accuracy':correct/count if count else 0.,
+            'incorrect_fraction':(count-correct)/count if count else 0.,
+            'exact_overlap':sum(str(r.get('exact_training_overlap','')).lower()=='true' for r in these),
+            'near_overlap':sum(str(r.get('near_training_overlap','')).lower()=='true' for r in these),
+        }
+    for r in rows:
+        actual=r['expected_material']; pred=r['predicted_material']
+        if actual in matrix and pred in matrix[actual]:
+            matrix[actual][pred]+=1
+    return {'total':total, 'correct':correct_total, 'incorrect':total-correct_total,
+            'accuracy':correct_total/total if total else 0.,
+            'per_class':per, 'confusion_matrix':matrix,
+            'exact_overlap_count':sum(x['exact_overlap'] for x in per.values()),
+            'near_overlap_count':sum(x['near_overlap'] for x in per.values()),
+            'inference_errors':sum(bool(r.get('error')) for r in rows),
+            'average_inference_ms':statistics.mean(float(r['elapsed_ms']) for r in rows) if rows else 0.,
+            'measured_at_utc':datetime.now(timezone.utc).isoformat(),
+            'ground_truth':'Provisional public-dataset material labels (NOT human-reviewed)',
+            'disposal_routing_evaluated':False,
+            'training_performed':False}
+
+
+def make_html(rows, summary: dict, root: Path, path: Path):
+    esc=lambda t:html.escape(str(t), quote=True)
+    cards=[]; trs=[]; lines=[]
+    for label in CLASSES:
+        p=summary['per_class'][label]
+        ratio=100*p['accuracy']; wrong=100*p['incorrect_fraction']
+        cards.append(f'''<article class="classcard"><h3>{esc(label.replace('_',' ').title())}</h3>
+            <div class="big">{ratio:.1f}% accuracy</div>
+            <div class="bar"><div class="yes" style="width:{ratio:.4f}%"></div><div class="no" style="width:{wrong:.4f}%"></div></div>
+            <div class="stat">✓ {p['correct']} / {p['images_tested']} correct ({ratio:.1f}%)</div>
+            <div class="stat">✗ {p['incorrect']} / {p['images_tested']} incorrect ({wrong:.1f}%)</div></article>''')
+        trs.append(f'<tr><td>{esc(label)}</td><td>{p["images_tested"]}</td><td>{p["correct"]}</td><td>{p["incorrect"]}</td><td>{ratio:.1f}%</td><td>{wrong:.1f}%</td></tr>')
+    head = ''.join(f'<th>{esc(c)}</th>' for c in CLASSES)
+    confusion=[]
+    for actual in CLASSES:
+        cells=''.join(f'<td class="{ "diag" if actual==p else "" }">{summary["confusion_matrix"][actual][p]}</td>' for p in CLASSES)
+        confusion.append(f'<tr><th>{esc(actual)}</th>{cells}</tr>')
+    for r in rows:
+        rel=r['image'].replace('\\','/')
+        # Link to source file; no embedded data, no duplicated photographs.
+        file_uri=(root/rel).resolve().as_uri()
+        good=str(r['correct']).lower()=='true'
+        lines.append(f'''<tr data-class="{esc(r['expected_material'])}" data-result="{'correct' if good else 'incorrect'}">
+          <td>{esc(r['id'])}</td><td><a href="{esc(file_uri)}"><img loading="lazy" src="{esc(file_uri)}" alt="test image"></a><small>{esc(rel)}</small></td>
+          <td>{esc(r['expected_material'])}</td><td>{esc(r['predicted_material'])}</td><td>{'Correct' if good else 'Incorrect'}</td>
+          <td>{float(r['confidence'])*100:.1f}%</td><td>{float(r['elapsed_ms']):.1f}</td>
+          <td>{'YES' if str(r.get('exact_training_overlap','')).lower()=='true' else ''}</td></tr>''')
+    opts=''.join(f'<option value="{esc(c)}">{esc(c)}</option>' for c in CLASSES)
+    caution='''These are <strong>provisional source-label agreement</strong> numbers: the downloaded source labels are NOT human-reviewed. They are NOT certified independent accuracy, and item-level disposal decisions were NOT evaluated. Model weights were never trained or altered.'''
+    doc=f'''<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Smart Sort — 450 public-photo material evaluation</title>
+<style>body{{font:15px system-ui,Segoe UI,sans-serif;color:#182437;background:#f4f7fb;max-width:1500px;margin:22px auto;padding:0 18px}}
+h1{{margin-bottom:6px}}.sub{{color:#576477}}.notice{{background:#fff9e9;border-left:4px solid #d89c19;padding:15px;border-radius:6px;line-height:1.55}}
+.stats{{display:flex;flex-wrap:wrap;gap:12px;margin:18px 0}}.tile,.classcard,section{{background:white;padding:16px;border-radius:12px;box-shadow:0 2px 10px #1724370b}}
+.tile{{min-width:150px}}.tile strong{{display:block;font-size:26px;margin-top:5px}}.classgrid{{display:grid;grid-template-columns:repeat(auto-fit,minmax(245px,1fr));gap:13px;margin:18px 0}}
+.classcard h3{{margin:0 0 8px}}.big{{font-size:24px;font-weight:750}}.bar{{display:flex;height:14px;border-radius:8px;overflow:hidden;background:#dedfe3;margin:13px 0}}
+.yes{{background:#16833a}}.no{{background:#cf3535}}.stat{{margin:5px 0}}section{{margin:18px 0}}.scroll{{overflow-x:auto;max-height:800px}}
+table{{width:100%;border-collapse:collapse;font-size:13px}}th,td{{padding:8px;border-bottom:1px solid #e0e5ec;text-align:left;white-space:nowrap}}th{{background:#e8eef7;position:sticky;top:0}}.diag{{background:#dff4e5;font-weight:700}}
+img{{width:92px;height:76px;object-fit:contain}}td small{{display:block;max-width:240px;overflow-wrap:anywhere;white-space:normal;color:#657187}}
+select,input{{padding:8px;margin:4px}}tr[hidden]{{display:none}}</style></head><body>
+<h1>Smart Sort — public image material test</h1><p class="sub">Pretrained nine-class MobileNetV2 · {summary['total']} labeled public photographs · No training performed</p>
+<p class="notice">{caution}</p>
+<div class="stats"><div class="tile">Overall correct<strong>{summary['correct']} / {summary['total']}</strong></div>
+<div class="tile">Overall material accuracy<strong>{summary['accuracy']:.1%}</strong></div><div class="tile">Incorrect<strong>{summary['incorrect']}</strong></div>
+<div class="tile">Exact training overlaps flagged<strong>{summary['exact_overlap_count']}</strong></div>
+<div class="tile">Potential near overlaps flagged<strong>{summary['near_overlap_count']}</strong></div></div>
+<section><h2>Each class: correct vs incorrect</h2><p>Accuracy = correct model predictions divided by total public-labeled images for that class.</p>
+<div class="classgrid">{''.join(cards)}</div><div class="scroll"><table><thead><tr><th>Class</th><th>Images</th><th>Correct</th><th>Incorrect</th><th>Correct %</th><th>Incorrect %</th></tr></thead><tbody>{''.join(trs)}</tbody></table></div></section>
+<section><h2>Material confusion matrix</h2><div class="scroll"><table><thead><tr><th>Actual / Predicted</th>{head}</tr></thead><tbody>{''.join(confusion)}</tbody></table></div></section>
+<section><h2>All image predictions</h2><label>Class <select id="cls"><option value="all">All</option>{opts}</select></label>
+<label>Outcome <select id="outcome"><option value="all">All</option><option value="correct">Correct</option><option value="incorrect">Incorrect</option></select></label>
+<label>Filter <input id="q" placeholder="Search file names and labels"></label><span id="shown"></span>
+<div class="scroll"><table><thead><tr><th>ID</th><th>Image</th><th>Expected (source)</th><th>Predicted</th><th>Result</th><th>Confidence</th><th>Latency ms</th><th>Training exact overlap</th></tr></thead>
+<tbody id="rows">{''.join(lines)}</tbody></table></div></section>
+<p class="sub">Photos retain their original source provenance in the accompanying results.csv. Near-duplicate matches may be false positives, while missed overlap remains possible because the Kaggle dataset inventory may be more complete than the indexed local folders.</p>
+<script>(()=>{{const rows=[...document.querySelectorAll('#rows tr')],c=document.querySelector('#cls'),o=document.querySelector('#outcome'),q=document.querySelector('#q'),s=document.querySelector('#shown');
+function refresh(){{let n=0;for(const r of rows){{const show=(c.value==='all'||r.dataset.class===c.value)&&(o.value==='all'||r.dataset.result===o.value)&&r.textContent.toLowerCase().includes(q.value.toLowerCase());r.hidden=!show;if(show)n++}}s.textContent=' '+n+' of '+rows.length+' shown'}}[c,o,q].forEach(e=>e.addEventListener('input',refresh));refresh()}})()</script></body></html>'''
+    path.write_text(doc,encoding='utf-8')
+
+
+def write_summaries(rows, summary, images:Path, output:Path):
+    (output/'summary.json').write_text(json.dumps(summary,indent=2),encoding='utf-8')
+    with (output/'per_class_accuracy.csv').open('w',newline='',encoding='utf-8') as stream:
+        writer=csv.DictWriter(stream,fieldnames=['class','images_tested','correct','incorrect','accuracy_percent','incorrect_percent','exact_training_overlap','near_training_overlap'])
+        writer.writeheader()
+        for cls in CLASSES:
+            p=summary['per_class'][cls]
+            writer.writerow({'class':cls,'images_tested':p['images_tested'],'correct':p['correct'],'incorrect':p['incorrect'],
+                             'accuracy_percent':round(100*p['accuracy'],2),'incorrect_percent':round(100*p['incorrect_fraction'],2),
+                             'exact_training_overlap':p['exact_overlap'],'near_training_overlap':p['near_overlap']})
+    with (output/'confusion_matrix.csv').open('w',newline='',encoding='utf-8') as stream:
+        writer=csv.writer(stream);writer.writerow(['actual\\predicted',*CLASSES])
+        for cls in CLASSES:
+            writer.writerow([cls,*[summary['confusion_matrix'][cls][p] for p in CLASSES]])
+    make_html(rows,summary,images,output/'SmartSort_450_Material_Only_Report.html')
+
+
+def run(args):
+    root=args.root.resolve(); images=root/'images'; manifest=root/'manifest.csv'
+    output=args.output.resolve() if args.output else root/'results_material_only'
+    rows=load_manifest(manifest,images,min_per_class=50)
+    checkpoint=args.checkpoint.resolve()
+    chk=digest(checkpoint)
+    manifest_hash=digest(manifest)
+    index_hash=digest(args.training_index) if args.training_index else None
+    existing_hashes, existing_dhashes=load_index(args.training_index)
+    output.mkdir(parents=True,exist_ok=True)
+    info_path=output/'run_info.json'; results_file=output/'results.csv'
+    run_info={'checkpoint':str(checkpoint),'checkpoint_sha256':chk,'manifest_sha256':manifest_hash,
+              'training_index_sha256':index_hash,'source_labels':'provisional','training_performed':False}
+    if info_path.exists():
+        old=json.loads(info_path.read_text(encoding='utf-8'))
+        if old!=run_info:
+            raise ValueError(f'Inputs changed since the previous run. Use a different --output, not the old result folder: {output}')
+    elif results_file.exists():
+        raise ValueError('results.csv exists without run_info.json; choose a new --output folder')
+    else:
+        info_path.write_text(json.dumps(run_info,indent=2),encoding='utf-8')
+    previous=[]
+    if results_file.exists():
+        with results_file.open(newline='',encoding='utf-8-sig') as file:
+            previous=list(csv.DictReader(file))
+    if len(previous)>len(rows) or any(previous[i]['id']!=rows[i]['id'] or previous[i]['image']!=rows[i]['image'] for i in range(len(previous))):
+        raise ValueError('Saved results do not match the selected manifest order; choose new --output')
+    if len(previous)<len(rows):
+        import torch
+        torch.set_num_threads(max(1,args.threads))
+        model, preprocessing=load_model(checkpoint,args.device)
+        with results_file.open('a',newline='',encoding='utf-8') as file:
+            writer=csv.DictWriter(file,fieldnames=FIELDS)
+            if not previous:
+                writer.writeheader();file.flush()
+            for i,row in enumerate(rows[len(previous):],len(previous)+1):
+                path=images/row['image']
+                started=time.perf_counter()
+                found='ERROR';conf=0.;error=''
+                try:
+                    found,conf=predict(model,preprocessing,path,args.device)
+                except Exception as exc:
+                    error=f'{type(exc).__name__}: {exc}'
+                elapsed=(time.perf_counter()-started)*1000
+                sha=digest(path)
+                known_sha=row.get('sha256','').strip().lower()
+                if known_sha and known_sha!=sha:
+                    raise ValueError(f'Image has changed since manifest creation: {path}')
+                exact=sha in existing_hashes
+                # dHash distance <=4 is a warning only, not proof.
+                near=bool(existing_dhashes) and min((dhash(path)^old).bit_count() for old in existing_dhashes)<=4
+                rec={'id':row['id'],'image':row['image'],'expected_material':row['expected_material'],
+                     'predicted_material':found,'correct':found==row['expected_material'],
+                     'confidence':round(conf,6),'elapsed_ms':round(elapsed,2),
+                     'source_dataset':row.get('source_dataset',''), 'source_index':row.get('source_index',''),
+                     'sha256':sha,'exact_training_overlap':exact,'near_training_overlap':near,'error':error}
+                writer.writerow(rec);file.flush()
+                previous.append({k:str(v) for k,v in rec.items()})
+                if i%10==0 or i==len(rows):
+                    print(f'Evaluated {i}/{len(rows)} images',flush=True)
+    summary=stats(previous)
+    summary.update({'checkpoint_sha256':chk,'manifest_sha256':manifest_hash,'training_index_sha256':index_hash})
+    write_summaries(previous,summary,images,output)
+    print(f'FINISHED: {summary["correct"]}/{summary["total"]} labels matched; provisional accuracy {summary["accuracy"]:.2%}')
+    print('Report:',output/'SmartSort_450_Material_Only_Report.html')
+    print('No training. No model or source images modified.')
+
+
+def main(argv=None):
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--root',type=Path,default=DEFAULT_ROOT,help='Contains manifest.csv and images/')
+    parser.add_argument('--checkpoint',type=Path,default=DEFAULT_CHECKPOINT)
+    parser.add_argument('--output',type=Path,help='Results folder; defaults to heldout_450/results_material_only')
+    parser.add_argument('--training-index',type=Path,help='Optional existing SHA256/dHash inventory, just flag overlap; no training')
+    parser.add_argument('--device',choices=('cpu','cuda'),default='cpu')
+    parser.add_argument('--threads',type=int,default=4)
+    args=parser.parse_args(argv)
+    run(args)
+
+if __name__=='__main__':
+    main()

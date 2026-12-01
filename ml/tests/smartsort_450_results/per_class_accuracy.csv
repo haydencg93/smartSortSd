@@ -1,0 +1,10 @@
+class,images_tested,correct,incorrect,accuracy_percent,incorrect_percent,exact_training_overlap,near_training_overlap
+battery,50,0,50,0.0,100.0,0,0
+cardboard,50,29,21,58.0,42.0,0,11
+electronics,50,41,9,82.0,18.0,0,0
+glass,50,33,17,66.0,34.0,0,0
+light_bulb,50,0,50,0.0,100.0,0,0
+paper,50,40,10,80.0,20.0,0,17
+plastic_bag,50,0,50,0.0,100.0,0,0
+plastic_container,50,0,50,0.0,100.0,0,0
+trash,50,14,36,28.0,72.0,0,8
