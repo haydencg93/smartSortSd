@@ -34,3 +34,11 @@ ml/.venv/
 
 # Local ESP32 Wi-Fi credentials
 firmware/include/secrets.h
+__pycache__/
+*.py[cod]
+.DS_Store
+.env
+uploads/
+waste_sorter.db
+waste_sorter.db-wal
+waste_sorter.db-shm
