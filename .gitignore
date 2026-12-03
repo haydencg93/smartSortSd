@@ -1,12 +1,27 @@
+# ML datasets
 ml/data
 ml/data_6class
 ml/raw_data
-ml/__pycache__
 
 # Python-generated files
 __pycache__/
 *.py[cod]
 .pytest_cache/
+
+# OS / editor
+.DS_Store
+
+# Secrets
+.env
+
+# Server runtime files
+uploads/
+waste_sorter.db
+waste_sorter.db-wal
+waste_sorter.db-shm
+
+# Local agent skills (symlinks into local installs)
+.agents/
 
 # Temporary files and logs
 *.log
