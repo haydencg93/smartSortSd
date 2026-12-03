@@ -49,6 +49,27 @@ The initial prototype is designed around **Iowa City**, while allowing the syste
 
 ---
 
+## Running the dashboard
+
+1. If `.env` does not exist, copy `.env.example` to `.env` in the project root.
+   If it already exists, keep it and add any missing variables from the example.
+2. In Supabase, fill in `SUPABASE_URL` and `SUPABASE_SECRET_KEY` in `.env`.
+   Keep the secret key in this server-side file; do not commit `.env`.
+3. From the project root, install the Python packages and start Streamlit:
+
+   ```bash
+   pip install -r server/requirements.txt streamlit altair numpy pandas pillow
+   streamlit run app/dashboard.py
+   ```
+
+4. In the dashboard sidebar, choose **Supabase** to view live transactions.
+
+The dashboard reads the `transactions` table through the same Supabase helper
+used by the server. Choose **Sample data** when you want to preview the charts
+without connecting to Supabase.
+
+---
+
 # System Requirements
 
 ## Functional Requirements
