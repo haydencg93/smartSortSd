@@ -37,3 +37,15 @@ ml/tests/heldout_neoavara/*.csv
 
 # Generated benchmark preview dashboard
 ml/tests/SmartSort_100_Image_Benchmark/SmartSort_100_Image_Report.html
+
+# firmware
+firmware/.pio
+firmware/.vscode/.browse.c_cpp.db*
+firmware/.vscode/c_cpp_properties.json
+firmware/.vscode/launch.json
+firmware/.vscode/ipch
+firmware/.venv/
+ml/.venv/
+
+# Local ESP32 Wi-Fi credentials
+firmware/include/secrets.h
