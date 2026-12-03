@@ -81,7 +81,7 @@ bool initialize(CameraMode mode, uint8_t quality = 10) {
 
     if (mode == CameraMode::Preview) {
         config.pixel_format = PIXFORMAT_RGB565;
-        config.frame_size = FRAMESIZE_QVGA;
+        config.frame_size = FRAMESIZE_HVGA;
         config.jpeg_quality = 12;
     } else {
         config.pixel_format = PIXFORMAT_JPEG;
@@ -114,7 +114,7 @@ bool initialize(CameraMode mode, uint8_t quality = 10) {
     initialized = true;
 
     if (mode == CameraMode::Preview) {
-        Serial.println("[Camera] Preview ready: 320x240 RGB565");
+        Serial.println("[Camera] Preview ready: 480x320 RGB565");
     } else {
         Serial.println("[Camera] Capture ready: 800x600 JPEG");
     }
@@ -227,12 +227,21 @@ bool capture_jpeg(
 
     Serial.println("[Camera] Capturing 800x600 JPEG...");
 
-    // Discard an initial frame so the sensor can settle after initialization.
-    camera_fb_t* warmup = esp_camera_fb_get();
-
-    if (warmup != nullptr) {
-        esp_camera_fb_return(warmup);
-    }
+     // Allow automatic exposure and gain to stabilize.
+     for (int i = 0; i < 10; ++i) {
+         camera_fb_t* warmup = esp_camera_fb_get();
+        
+         if (warmup == nullptr) {
+             Serial.println("[Camera] ERROR: Warmup frame failed.");
+             stop();
+             return false;
+         }
+        
+         esp_camera_fb_return(warmup);
+         delay(100);
+     }
+    
+     Serial.println("[Camera] Camera exposure warmup complete.");
 
     camera_fb_t* frame = esp_camera_fb_get();
 

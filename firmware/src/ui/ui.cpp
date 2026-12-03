@@ -60,7 +60,9 @@ struct State {
     lv_obj_t* res_hint     = nullptr;
     lv_obj_t* res_arrow    = nullptr;
     lv_obj_t* res_detected = nullptr;
-    lv_obj_t* res_metrics  = nullptr;
+    lv_obj_t* result_metrics = nullptr;
+    lv_obj_t* special_metrics = nullptr;
+    lv_obj_t* review_metrics = nullptr;
     lv_obj_t* res_buttons  = nullptr;
     lv_obj_t* res_ok_label = nullptr;
     lv_obj_t* res_banner   = nullptr;
@@ -69,6 +71,8 @@ struct State {
     // Live camera preview
     lv_obj_t* preview_image = nullptr;
     lv_obj_t* preview_status = nullptr;
+    lv_obj_t* countdown_badge = nullptr;
+    lv_obj_t* countdown_label = nullptr;
     lv_timer_t* preview_timer = nullptr;
 
     uint8_t* preview_buffer = nullptr;
@@ -166,6 +170,12 @@ void timeout_to_idle(lv_timer_t*) {
     show_idle();
 }
 
+void timeout_result_to_idle(lv_timer_t*) {
+    S.timeout = nullptr;             // LVGL frees this timer after the callback
+    show_idle();
+    if (S.cb.on_next_scan_ready) S.cb.on_next_scan_ready();
+}
+
 // ---------------------------------------------------------------------------
 // Screen 4/5/8: result screen (one screen, restyled per result)
 // ---------------------------------------------------------------------------
@@ -209,6 +219,27 @@ void arrow_draw_cb(lv_event_t* e) {
     lv_draw_triangle(layer, &td);
 }
 
+// Format metrics with integer printf conversions. Some ESP32 builds omit
+// floating-point support from snprintf, which otherwise renders these as 0.
+void set_metrics(lv_obj_t* label, float confidence, float latency_ms) {
+    float confidence_percent = confidence <= 1.0f ? confidence * 100.0f : confidence;
+    if (confidence_percent < 0.0f) confidence_percent = 0.0f;
+    if (latency_ms < 0.0f) latency_ms = 0.0f;
+
+    const unsigned int confidence_tenths =
+        static_cast<unsigned int>(confidence_percent * 10.0f + 0.5f);
+    const unsigned long latency_rounded =
+        static_cast<unsigned long>(latency_ms + 0.5f);
+
+    char metrics[100];
+    snprintf(metrics, sizeof(metrics),
+             "Confidence: %u.%u%%    Processing time: %lu ms",
+             confidence_tenths / 10,
+             confidence_tenths % 10,
+             latency_rounded);
+    lv_label_set_text(label, metrics);
+}
+
 // Restyle the result screen. corrected=true gives the "Corrected by you" version (screen 8).
 void apply_result(Bin bin, bool corrected) {
     const bool rec = (bin == Bin::Recycle);
@@ -229,12 +260,7 @@ void apply_result(Bin bin, bool corrected) {
     else           snprintf(buf, sizeof buf, "Detected: %s", S.item);
     lv_label_set_text(S.res_detected, buf);
 
-    float confidence_percent = (S.confidence <= 1.0f) ? S.confidence * 100.0f : S.confidence;
-
-    char metrics[100];
-    snprintf(metrics, sizeof(metrics), "Confidence: %.1f%%    Processing time: %.0f ms", confidence_percent, S.latency_ms);
-
-    lv_label_set_text(S.res_metrics, metrics);
+    set_metrics(S.result_metrics, S.confidence, S.latency_ms);
 
     lv_obj_set_style_text_color(S.res_ok_label, bg, 0);   // "Looks right" text matches bin colour
 
@@ -261,6 +287,7 @@ void send_feedback(Bin correct, Reason reason) {
 void on_looks_right(lv_event_t*) {
     send_feedback(S.shown, Reason::None);
     show_idle();
+    if (S.cb.on_next_scan_ready) S.cb.on_next_scan_ready();
 }
 
 // Screen 4/5 "That's wrong"  ->  Screen 6
@@ -278,7 +305,7 @@ void on_pick_bin(lv_event_t* e) {
 
 // Screen 6 Cancel  ->  back to the original result (no logging)
 void on_cancel(lv_event_t*) {
-    arm_timeout(T_RESULT_MS, timeout_to_idle);
+    arm_timeout(T_RESULT_MS, timeout_result_to_idle);
     go(S.scr_result);
 }
 
@@ -287,7 +314,7 @@ void on_reason(lv_event_t* e) {
     Reason r = (Reason)(intptr_t)lv_event_get_user_data(e);
     send_feedback(S.corrected, r);
     apply_result(S.corrected, /*corrected=*/true);
-    arm_timeout(T_THANKS_MS, timeout_to_idle);
+    arm_timeout(T_THANKS_MS, timeout_result_to_idle);
     go(S.scr_result);
 }
 
@@ -301,8 +328,8 @@ void bar_anim_cb(void* bar, int32_t v) { lv_bar_set_value((lv_obj_t*)bar, v, LV_
 // ---------------------------------------------------------------------------
 // Camera Preview
 // ---------------------------------------------------------------------------
-constexpr uint16_t PREVIEW_W = 320;
-constexpr uint16_t PREVIEW_H = 240;
+constexpr uint16_t PREVIEW_W = 480;
+constexpr uint16_t PREVIEW_H = 320;
 constexpr size_t PREVIEW_BYTES = static_cast<size_t>(PREVIEW_W) * PREVIEW_H *2;
 
 void preview_update(lv_timer_t*){
@@ -418,25 +445,40 @@ void build_idle() {                       // Screen 1
 }
 
 void build_scan() {                       // Screen 2
-    S.scr_scan = new_screen(C_WHITE);
+    S.scr_scan = new_screen(C_DARK);
 
-    make_header(S.scr_scan, "Hold your item up to the camera", C_GREEN);
-
-    // Green outline around the camera preview.
-    lv_obj_t* frame = make_box(S.scr_scan, 76, 60, 328, 248);
-
-    lv_obj_set_style_radius(frame, 14, 0);
-    lv_obj_set_style_border_width(frame, 3, 0);
-    lv_obj_set_style_border_color(frame, C_GREEN, 0);
-
-    // The image itself is 320 x 240 pixels.
+    // Use a native 480x320 camera frame as the screen background.
     S.preview_image = lv_image_create(S.scr_scan);
-    lv_obj_set_pos(S.preview_image, 80, 64);
+    lv_obj_set_pos(S.preview_image, 0, 0);
+
+    // Keep the instruction readable over the live full-screen image.
+    lv_obj_t* instruction_bar = make_box(S.scr_scan, 0, 0, W, 48);
+    lv_obj_set_style_bg_color(instruction_bar, C_DARK, 0);
+    lv_obj_set_style_bg_opa(instruction_bar, LV_OPA_70, 0);
+    lv_obj_center(make_label(instruction_bar, "Hold your item steady", &lv_font_montserrat_20, C_WHITE));
 
     // Message shown until the first camera frame arrives.
-    S.preview_status = make_label(S.scr_scan, "Starting camera...", &lv_font_montserrat_16, C_TEXT );
+    S.preview_status = make_label(S.scr_scan, "Starting camera...", &lv_font_montserrat_16, C_WHITE);
+    lv_obj_set_style_bg_color(S.preview_status, C_DARK, 0);
+    lv_obj_set_style_bg_opa(S.preview_status, LV_OPA_70, 0);
+    lv_obj_set_style_pad_hor(S.preview_status, 12, 0);
+    lv_obj_set_style_pad_ver(S.preview_status, 8, 0);
+    lv_obj_set_style_radius(S.preview_status, 8, 0);
+    lv_obj_align(S.preview_status, LV_ALIGN_BOTTOM_MID, 0, -16);
 
-    lv_obj_align(S.preview_status, LV_ALIGN_CENTER, 0, 20);
+    S.countdown_badge = lv_obj_create(S.scr_scan);
+    lv_obj_set_size(S.countdown_badge, 132, 132);
+    lv_obj_center(S.countdown_badge);
+    lv_obj_set_style_radius(S.countdown_badge, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_color(S.countdown_badge, C_DARK, 0);
+    lv_obj_set_style_bg_opa(S.countdown_badge, LV_OPA_70, 0);
+    lv_obj_set_style_border_color(S.countdown_badge, C_WHITE, 0);
+    lv_obj_set_style_border_width(S.countdown_badge, 2, 0);
+    lv_obj_set_style_pad_all(S.countdown_badge, 0, 0);
+    lv_obj_remove_flag(S.countdown_badge, LV_OBJ_FLAG_SCROLLABLE);
+    S.countdown_label = make_label(S.countdown_badge, "3", &lv_font_montserrat_48, C_WHITE);
+    lv_obj_center(S.countdown_label);
+    lv_obj_add_flag(S.countdown_badge, LV_OBJ_FLAG_HIDDEN);
 }
 
 void build_analyzing() {                  // Screen 3
@@ -470,8 +512,8 @@ void build_result() {                     // Screens 4, 5, 8 (same widgets, rest
     S.res_detected = make_label(S.scr_result, "", &lv_font_montserrat_16, lv_color_hex(0xD6E4F5));
     lv_obj_align(S.res_detected, LV_ALIGN_TOP_MID, 0, 196);
 
-    S.res_metrics = make_label(S.scr_result, "", &lv_font_montserrat_16, lv_color_hex(0xD6E4F5));
-    lv_obj_align(S.res_metrics, LV_ALIGN_TOP_MID, 0, 218);
+    S.result_metrics = make_label(S.scr_result, "", &lv_font_montserrat_16, lv_color_hex(0xD6E4F5));
+    lv_obj_align(S.result_metrics, LV_ALIGN_TOP_MID, 0, 218);
 
     // Action buttons (hidden on the "corrected" version)
     S.res_buttons = make_box(S.scr_result, 30, 250, 420, 60);
@@ -528,6 +570,7 @@ void build_reason() {                     // Screen 7
 
 void on_special_done(lv_event_t*) {
     show_idle();
+    if (S.cb.on_next_scan_ready) S.cb.on_next_scan_ready();
 }
 
 void build_special_disposal() {
@@ -551,11 +594,11 @@ void build_special_disposal() {
     lv_obj_set_style_text_align(detail, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_align(detail, LV_ALIGN_TOP_MID, 0, 207);
 
-    S.res_metrics = make_label(
+    S.special_metrics = make_label(
         S.scr_special, "", &lv_font_montserrat_16, C_TEXT
     );
 
-    lv_obj_align(S.res_metrics, LV_ALIGN_TOP_MID, 0, 238);
+    lv_obj_align(S.special_metrics, LV_ALIGN_TOP_MID, 0, 238);
 
     make_button(S.scr_special, "Return to start", 140, 263, 200, 46, C_GREEN, C_WHITE,
         &lv_font_montserrat_20, 0, C_GREEN, on_special_done, nullptr);
@@ -576,17 +619,16 @@ void build_manual_review() {
     lv_obj_t* message = make_label(panel, "We couldn't confidently\nidentify this item.", &lv_font_montserrat_28, C_RUST);
     lv_obj_center(message);
 
-    lv_obj_t* detail = make_label(S.scr_review, "Please don't place it yet.\n"
-        "Ask a staff member for assistance.", &lv_font_montserrat_16, C_TEXT);
+    lv_obj_t* detail = make_label(S.scr_review, "Please don't place it yet.\n", &lv_font_montserrat_16, C_TEXT);
 
     lv_obj_set_style_text_align(detail, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_align(detail, LV_ALIGN_TOP_MID, 0, 207);
 
-    S.res_metrics = make_label(
+    S.review_metrics = make_label(
         S.scr_review, "", &lv_font_montserrat_16, C_TEXT
     );
 
-    lv_obj_align(S.res_metrics, LV_ALIGN_TOP_MID, 0, 238);
+    lv_obj_align(S.review_metrics, LV_ALIGN_TOP_MID, 0, 238);
 
     make_button(S.scr_review, "Return to start", 140, 263, 200, 46, C_GREEN, C_WHITE,
         &lv_font_montserrat_20, 0, C_GREEN, on_special_done, nullptr);
@@ -670,6 +712,19 @@ void show_scan_prompt() {
     start_preview();
 }
 
+void show_countdown(uint8_t seconds_remaining) {
+    if (S.countdown_badge == nullptr) return;
+    if (seconds_remaining == 0) {
+        lv_obj_add_flag(S.countdown_badge, LV_OBJ_FLAG_HIDDEN);
+        return;
+    }
+
+    char text[4];
+    snprintf(text, sizeof(text), "%u", static_cast<unsigned int>(seconds_remaining));
+    lv_label_set_text(S.countdown_label, text);
+    lv_obj_remove_flag(S.countdown_badge, LV_OBJ_FLAG_HIDDEN);
+}
+
 void show_wifi_error() {
     stop_preview();
     cancel_timeout();
@@ -736,7 +791,7 @@ void show_result(Bin bin, const char* item_name, float confidence, float latency
     snprintf(S.item, sizeof S.item, "%s", item_name ? item_name : "Unknown item");
 
     apply_result(bin, /*corrected=*/false);
-    arm_timeout(T_RESULT_MS, timeout_to_idle);
+    arm_timeout(T_RESULT_MS, timeout_result_to_idle);
     go(S.scr_result);
 }
 
@@ -747,22 +802,9 @@ void show_special_disposal(float confidence, float latency_ms) {
     S.confidence = confidence;
     S.latency_ms = latency_ms;
 
-    float confidence_percent =
-        (confidence <= 1.0f) ? confidence * 100.0f : confidence;
+    set_metrics(S.special_metrics, confidence, latency_ms);
 
-    char metrics[100];
-
-    snprintf(
-        metrics,
-        sizeof(metrics),
-        "Confidence: %.1f%%    Processing time: %.0f ms",
-        confidence_percent,
-        latency_ms
-    );
-
-    lv_label_set_text(S.res_metrics, metrics);
-
-    arm_timeout(T_RESULT_MS, timeout_to_idle);
+    arm_timeout(T_RESULT_MS, timeout_result_to_idle);
     go(S.scr_special);
 }
 
@@ -773,22 +815,9 @@ void show_manual_review(float confidence, float latency_ms) {
     S.confidence = confidence;
     S.latency_ms = latency_ms;
 
-    float confidence_percent =
-        (confidence <= 1.0f) ? confidence * 100.0f : confidence;
+    set_metrics(S.review_metrics, confidence, latency_ms);
 
-    char metrics[100];
-
-    snprintf(
-        metrics,
-        sizeof(metrics),
-        "Confidence: %.1f%%    Processing time: %.0f ms",
-        confidence_percent,
-        latency_ms
-    );
-
-    lv_label_set_text(S.res_metrics, metrics);
-
-    arm_timeout(T_RESULT_MS, timeout_to_idle);
+    arm_timeout(T_RESULT_MS, timeout_result_to_idle);
     go(S.scr_review);
 }
 

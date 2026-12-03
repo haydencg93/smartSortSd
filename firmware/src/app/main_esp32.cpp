@@ -12,6 +12,7 @@
 
 namespace {
     bool wifi_error_shown = false;
+    bool presence_active = false;
 
     uint32_t tick_cb() {
         return millis();
@@ -84,9 +85,17 @@ namespace {
         
         http.end();
     }
+
+    void start_next_scan_if_present() {
+        if (presence_active && WiFi.status() == WL_CONNECTED) {
+            demo_flow_start_scan();
+        }
+    }
 }
 
 void on_presence_changed(bool active) {
+    presence_active = active;
+
     if (WiFi.status() != WL_CONNECTED) {
         demo_flow_cancel();
         board::backlight_on();
@@ -125,7 +134,7 @@ void setup() {
     lv_tick_set_cb(tick_cb);
     board::init_waveshare_touch_lcd_35();
 
-    demo_flow_init();
+    demo_flow_init(start_next_scan_if_present);
 
     proximity::begin(on_presence_changed);
 

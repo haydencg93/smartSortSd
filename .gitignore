@@ -34,3 +34,6 @@ ml/.venv/
 
 # Local ESP32 Wi-Fi credentials
 firmware/include/secrets.h
+
+# database connection keys
+.env

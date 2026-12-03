@@ -29,6 +29,7 @@ struct Feedback {
 
 struct Callbacks {
     void (*on_idle_tapped)() = nullptr;
+    void (*on_next_scan_ready)() = nullptr;
     void (*on_feedback)(const Feedback&) = nullptr;
 };
 
@@ -37,6 +38,7 @@ void init(const Callbacks& cb);
 
 void show_idle();
 void show_scan_prompt();
+void show_countdown(uint8_t seconds_remaining);
 bool capture_scan_image();
 void show_analyzing();
 void show_result(Bin bin, const char* item_name, float confidence, float latency_ms);
