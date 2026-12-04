@@ -50,7 +50,7 @@ jobs:
         shell: bash
         run: |
           test -n "$KAGGLE_API_TOKEN" && test -n "$KAGGLE_OWNER" || { echo 'Missing Kaggle credentials/owner'; exit 1; }
-          python ml/cloud/check_kaggle_status.py --kernel "$KAGGLE_OWNER/${KERNEL_SLUG:-smartsort-gpu-trainer}"
+          python ml/cloud/check_kaggle_status.py --kernel "$KAGGLE_OWNER/${KERNEL_SLUG:-smartsort-classifier-training}"
 
       - name: Download small run provenance for change detection
         if: steps.status.outputs.ready == 'true'
@@ -61,7 +61,7 @@ jobs:
         shell: bash
         run: |
           mkdir -p "$RUNNER_TEMP/model"
-          kaggle kernels output "$KAGGLE_OWNER/${KERNEL_SLUG:-smartsort-gpu-trainer}" \
+          kaggle kernels output "$KAGGLE_OWNER/${KERNEL_SLUG:-smartsort-classifier-training}" \
             -p "$RUNNER_TEMP/model" --force \
             --file-pattern '.*cloud_run\.json$'
           test -s "$RUNNER_TEMP/model/cloud_run.json" || { echo 'Missing cloud_run.json'; exit 1; }
@@ -83,8 +83,8 @@ jobs:
         run: |
           python ml/cloud/probe_kaggle_model.py \
             --provenance "$RUNNER_TEMP/model/cloud_run.json" \
-            --kernel "$KAGGLE_OWNER/${KERNEL_SLUG:-smartsort-gpu-trainer}" \
-            --previous ml/smart_sort_mobilenetv2_combined.pth \
+            --kernel "$KAGGLE_OWNER/${KERNEL_SLUG:-smartsort-classifier-training}" \
+            --previous ml/smart_sort_classifier.pth \
             --min-accuracy "${MIN_ACCURACY:-0.85}" \
             --min-macro-f1 "${MIN_F1:-0.75}" \
             --min-glass-recall "${MIN_GLASS:-0.80}" \
@@ -117,9 +117,9 @@ jobs:
           KERNEL_SLUG: ${{ vars.KAGGLE_KERNEL_SLUG }}
         shell: bash
         run: |
-          kaggle kernels output "$KAGGLE_OWNER/${KERNEL_SLUG:-smartsort-gpu-trainer}" \
+          kaggle kernels output "$KAGGLE_OWNER/${KERNEL_SLUG:-smartsort-classifier-training}" \
             -p "$RUNNER_TEMP/model" --force \
-            --file-pattern '.*(smart_sort_mobilenetv2_combined\.(pth|classes\.json|metrics\.json)|cloud_run\.json)$'
+            --file-pattern '.*(smart_sort_classifier\.(pth|classes\.json|metrics\.json)|cloud_run\.json|source_manifest\.json|test_metrics\.json|test_predictions\.csv|epoch_metrics\.csv|epoch_image_metrics\.csv|class_epoch_metrics\.csv|candidate_comparison\.csv|architecture_selection\.json|SmartSort_Training_Report\.(html|zip)|SmartSort_Training_Metrics\.xlsx)$'
           ls -lah "$RUNNER_TEMP/model"
 
       - name: Archive Kaggle model candidate
@@ -128,10 +128,21 @@ jobs:
         with:
           name: smartsort-kaggle-model-candidate
           path: |
-            ${{ runner.temp }}/model/smart_sort_mobilenetv2_combined.pth
-            ${{ runner.temp }}/model/smart_sort_mobilenetv2_combined.classes.json
-            ${{ runner.temp }}/model/smart_sort_mobilenetv2_combined.metrics.json
+            ${{ runner.temp }}/model/smart_sort_classifier.pth
+            ${{ runner.temp }}/model/smart_sort_classifier.classes.json
+            ${{ runner.temp }}/model/smart_sort_classifier.metrics.json
             ${{ runner.temp }}/model/cloud_run.json
+            ${{ runner.temp }}/model/source_manifest.json
+            ${{ runner.temp }}/model/test_metrics.json
+            ${{ runner.temp }}/model/test_predictions.csv
+            ${{ runner.temp }}/model/epoch_metrics.csv
+            ${{ runner.temp }}/model/epoch_image_metrics.csv
+            ${{ runner.temp }}/model/class_epoch_metrics.csv
+            ${{ runner.temp }}/model/candidate_comparison.csv
+            ${{ runner.temp }}/model/architecture_selection.json
+            ${{ runner.temp }}/model/SmartSort_Training_Report.html
+            ${{ runner.temp }}/model/SmartSort_Training_Report.zip
+            ${{ runner.temp }}/model/SmartSort_Training_Metrics.xlsx
           if-no-files-found: error
           retention-days: 30
 
@@ -153,7 +164,7 @@ jobs:
         run: |
           python ml/cloud/validate_model.py \
             --directory "$RUNNER_TEMP/model" \
-            --previous ml/smart_sort_mobilenetv2_combined.pth \
+            --previous ml/smart_sort_classifier.pth \
             --min-accuracy "${MIN_ACCURACY:-0.85}" \
             --min-macro-f1 "${MIN_F1:-0.75}" \
             --min-glass-recall "${MIN_GLASS:-0.80}" \
@@ -177,12 +188,12 @@ jobs:
         shell: bash
         run: |
           # Do not silently overwrite the previous release or use raw datasets.
-          cp "$RUNNER_TEMP/model/smart_sort_mobilenetv2_combined.pth" ml/
-          cp "$RUNNER_TEMP/model/smart_sort_mobilenetv2_combined.classes.json" ml/
-          cp "$RUNNER_TEMP/model/smart_sort_mobilenetv2_combined.metrics.json" ml/
+          cp "$RUNNER_TEMP/model/smart_sort_classifier.pth" ml/
+          cp "$RUNNER_TEMP/model/smart_sort_classifier.classes.json" ml/
+          cp "$RUNNER_TEMP/model/smart_sort_classifier.metrics.json" ml/
           git config user.name "smart-sort-model-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -f ml/smart_sort_mobilenetv2_combined.pth ml/smart_sort_mobilenetv2_combined.classes.json ml/smart_sort_mobilenetv2_combined.metrics.json
+          git add -f ml/smart_sort_classifier.pth ml/smart_sort_classifier.classes.json ml/smart_sort_classifier.metrics.json
           if ! git diff --cached --quiet; then
             git commit -m "Update Smart Sort validated model ${MODEL_TAG}"
             git pull --rebase origin "$DEFAULT_BRANCH"
@@ -190,9 +201,9 @@ jobs:
           fi
           if ! gh release view "$MODEL_TAG" >/dev/null 2>&1; then
             gh release create "$MODEL_TAG" \
-              "$RUNNER_TEMP/model/smart_sort_mobilenetv2_combined.pth" \
-              "$RUNNER_TEMP/model/smart_sort_mobilenetv2_combined.classes.json" \
-              "$RUNNER_TEMP/model/smart_sort_mobilenetv2_combined.metrics.json" \
+              "$RUNNER_TEMP/model/smart_sort_classifier.pth" \
+              "$RUNNER_TEMP/model/smart_sort_classifier.classes.json" \
+              "$RUNNER_TEMP/model/smart_sort_classifier.metrics.json" \
               "$RUNNER_TEMP/model/cloud_run.json" \
               --title "Smart Sort model $MODEL_TAG" \
               --notes "Validated Kaggle-produced model from source commit $SOURCE_COMMIT. Validation gates passed. Independent camera benchmark still required before physical deployment." \

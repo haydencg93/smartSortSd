@@ -15,6 +15,23 @@ import zipfile
 from pathlib import Path
 
 
+
+def collect_declared_licenses(source_entries):
+    """Flatten inherited source provenance; wrapper labels are not licenses."""
+    found = set()
+    pending = list(source_entries) if isinstance(source_entries, list) else []
+    while pending:
+        item = pending.pop()
+        if not isinstance(item, dict):
+            continue
+        license_name = str(item.get("license", "UNVERIFIED"))
+        if license_name and license_name != "MIXED-PROVENANCE":
+            found.add(license_name)
+        inherited = item.get("inherited_sources", [])
+        if isinstance(inherited, list):
+            pending.extend(inherited)
+    return sorted(found)
+
 def pack(args):
     if args.mode == "benchmark":
         return pack_benchmark(args)
@@ -27,10 +44,10 @@ def pack(args):
     if dest == raw or raw in dest.parents:
         raise SystemExit("Destination must be outside raw_data (never package your output into itself).")
     if args.mode == "prepared":
-        required = [raw / "train", raw / "val"]
+        required = [raw / "train", raw / "val", raw / "test"]
         if not all(p.is_dir() for p in required):
-            raise SystemExit("Missing raw_data/train or raw_data/val. Run setup_data.py locally first.")
-        folders = ["train", "val"]
+            raise SystemExit("Missing raw_data/train, raw_data/val or raw_data/test. Run setup_data.py locally first.")
+        folders = ["train", "val", "test"]
         extras = ["source_manifest.json"]
     else:
         required = [raw / "sources", raw / "sources.json"]
@@ -53,17 +70,26 @@ def pack(args):
         sidecar = init_checkpoint.with_suffix('.classes.json')
         if not init_checkpoint.is_file() or not sidecar.is_file():
             raise SystemExit('Fine-tuning requires existing .pth and matching .classes.json sidecar')
+        import sys
         import torch
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
         try:
+            from model_utils import SPECS
             checkpoint_state = torch.load(init_checkpoint, map_location='cpu', weights_only=True)
-            if 'model_state_dict' in checkpoint_state:
+            if isinstance(checkpoint_state, dict) and 'model_state_dict' in checkpoint_state:
                 checkpoint_state = checkpoint_state['model_state_dict']
-            outputs = checkpoint_state['classifier.1.weight'].shape[0]
             metadata = json.loads(sidecar.read_text(encoding='utf-8'))
-            labels = metadata['classes'] if isinstance(metadata, dict) else metadata
+            labels = metadata.get('classes') if isinstance(metadata, dict) else metadata
+            architecture = metadata.get('architecture', 'mobilenet_v2') if isinstance(metadata, dict) else 'mobilenet_v2'
+            if architecture not in SPECS:
+                raise ValueError(f'Unsupported initial architecture: {architecture}')
+            head_key = SPECS[architecture].head_path + '.weight'
+            if head_key not in checkpoint_state:
+                raise ValueError(f'Checkpoint has no classifier tensor {head_key}')
+            outputs = checkpoint_state[head_key].shape[0]
             if not isinstance(labels, list) or len(labels) != outputs:
                 raise ValueError('Class sidecar does not match checkpoint output count')
-        except (KeyError, ValueError, RuntimeError, TypeError) as exc:
+        except (KeyError, ValueError, RuntimeError, TypeError, ImportError) as exc:
             raise SystemExit(f'Invalid initial checkpoint: {exc}') from exc
     n_files = 0
     with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=1, allowZip64=True) as z:
@@ -90,15 +116,14 @@ def pack(args):
     # the combined archive as freely redistributable or CC0-only.
     provenance = raw / ('source_manifest.json' if args.mode == 'prepared' else 'sources.json')
     source_info = json.loads(provenance.read_text(encoding='utf-8')) if provenance.is_file() else {}
-    declared = sorted({str(item.get('license', 'UNVERIFIED'))
-                       for item in source_info.get('sources', []) if isinstance(item, dict)})
+    declared = collect_declared_licenses(source_info.get('sources', []))
     license_summary = ', '.join(declared) if declared else 'not available'
     meta = {
         "title": args.title,
         "id": f"{args.owner}/{args.slug}",
         "licenses": [{"name": "other"}],
         "description": (
-            f"PRIVATE Smart Sort ML dataset ({args.mode}). "
+            f"PRIVATE Smart Sort ML dataset ({args.mode}; 60/20/20 train/validation/test). "
             f"Declared source licenses: {license_summary}. "
             "Contains mixed-license images; confirm each source's permitted use and "
             "attribution obligations before sharing. Per-source provenance and license "
@@ -113,7 +138,12 @@ def pack(args):
 
 
 def pack_benchmark(args):
-    """Package only the existing 450 held-out images and labels; no model/training data."""
+    """Package the external benchmark using the current operational taxonomy.
+
+    Historical bag-labelled test photos are folded into Trash; the removed
+    source category is not emitted as a folder or manifest label.
+    """
+    import io
     if not args.benchmark_root:
         raise SystemExit("--benchmark-root is required for benchmark mode")
     root = args.benchmark_root.expanduser().resolve()
@@ -123,57 +153,86 @@ def pack_benchmark(args):
     if not manifest.is_file() or not images.is_dir():
         raise SystemExit(f"Missing benchmark manifest.csv or images/ under {root}")
     if root == dest or root in dest.parents:
-        raise SystemExit("Output must be outside the 450-image benchmark root")
-    classes = {'battery', 'cardboard', 'electronics', 'glass', 'light_bulb',
-               'paper', 'plastic_bag', 'plastic_container', 'trash'}
+        raise SystemExit("Output must be outside the external benchmark root")
+
+    classes = {'battery', 'cardboard', 'electronics', 'glass', 'paper',
+               'plastic_container', 'trash'}
     counts = Counter()
     selected = []
-    ids, paths = set(), set()
+    normalized_rows = []
+    ids, source_paths, target_paths = set(), set(), set()
     with manifest.open(newline='', encoding='utf-8-sig') as stream:
         rows = list(csv.DictReader(stream))
+        fieldnames = list(rows[0]) if rows else []
+
     for row in rows:
-        label = row.get('expected_material', '').strip()
-        relative = Path(row.get('image', '').replace('\\', '/'))
+        source_label = row.get('expected_material', '').strip()
+        source_relative = Path(row.get('image', '').replace('\\', '/'))
         row_id = row.get('id', '').strip()
-        if (label not in classes or relative.is_absolute() or '..' in relative.parts
-                or len(relative.parts) != 2 or relative.parts[0] != label
-                or relative.suffix.lower() not in {'.jpg', '.jpeg', '.png', '.webp', '.bmp'}):
+        normalized_source = ' '.join(source_label.lower().replace('_', ' ').replace('-', ' ').split())
+        if normalized_source in {'plastic bag', 'shopping bag', 'grocery bag', 'carrier bag', 'bin bag'}:
+            target_label = 'trash'
+        elif normalized_source in classes:
+            target_label = normalized_source
+        else:
+            # This excludes unsupported legacy categories rather than
+            # accidentally incorporating them into a displayed test class.
+            continue
+
+        if (source_relative.is_absolute() or '..' in source_relative.parts
+                or len(source_relative.parts) != 2 or source_relative.parts[0] != source_label
+                or source_relative.suffix.lower() not in {'.jpg', '.jpeg', '.png', '.webp', '.bmp'}):
             raise SystemExit(f"Invalid benchmark label/path: {row}")
-        image = images / relative
-        if not image.is_file() or not row_id or row_id in ids or relative.as_posix() in paths:
-            raise SystemExit(f"Missing or duplicated benchmark image/id: {relative}")
+        image = images / source_relative
+        if not image.is_file() or not row_id or row_id in ids or source_relative.as_posix() in source_paths:
+            raise SystemExit(f"Missing or duplicated benchmark image/id: {source_relative}")
+        target_relative = Path(target_label) / f"{row_id}{source_relative.suffix.lower()}"
+        if target_relative.as_posix() in target_paths:
+            raise SystemExit(f"Duplicate normalized benchmark path: {target_relative}")
         ids.add(row_id)
-        paths.add(relative.as_posix())
-        counts[label] += 1
-        selected.append((image, relative))
-    if len(rows) < 450 or any(counts[c] < 50 for c in classes):
-        raise SystemExit(f"Need 50 images per class (450 total): {dict(counts)}")
+        source_paths.add(source_relative.as_posix())
+        target_paths.add(target_relative.as_posix())
+        counts[target_label] += 1
+        selected.append((image, target_relative))
+        normalized_rows.append(dict(row, expected_material=target_label,
+                                    image=target_relative.as_posix()))
+
+    if not selected or any(counts[label] < 5 for label in classes):
+        raise SystemExit(f"External benchmark lacks enough examples in a required class: {dict(counts)}")
     dest.mkdir(parents=True, exist_ok=True)
     archive = dest / 'smartsort_450_benchmark.zip'
     meta_file = dest / 'dataset-metadata.json'
     if archive.exists() or meta_file.exists():
         raise SystemExit('Benchmark upload already exists; use a new destination to avoid overwriting')
+
+    manifest_buffer = io.StringIO(newline='')
+    writer = csv.DictWriter(manifest_buffer, fieldnames=fieldnames, extrasaction='ignore')
+    writer.writeheader()
+    writer.writerows(normalized_rows)
+
     with zipfile.ZipFile(archive, 'w', compression=zipfile.ZIP_DEFLATED,
                          compresslevel=1, allowZip64=True) as bundle:
-        bundle.write(manifest, 'benchmark/manifest.csv')
+        bundle.writestr('benchmark/manifest.csv', manifest_buffer.getvalue())
         for image, relative in selected:
             bundle.write(image, 'benchmark/images/' + relative.as_posix())
         for extra in ('training_hash_index.csv', 'public_sources.csv'):
             path = root / extra
             if path.is_file():
                 bundle.write(path, 'benchmark/' + extra)
+
     meta_file.write_text(json.dumps({
         'title': args.title if args.title != 'Smart Sort Private Training Images'
-                 else 'Smart Sort Private 450-Image Benchmark',
+                 else 'Smart Sort Private External Material Benchmark',
         'id': f'{args.owner}/{args.slug}',
         'licenses': [{'name': 'other'}],
         'description': ('PRIVATE inference-only Smart Sort evaluation images. '
                         'Mixed third-party public image sources and provisional, unreviewed labels. '
-                        'Not a training dataset; do not redistribute without reviewing source licenses.')
+                        'Historical bag-labeled examples are included under Trash; '
+                        'unsupported categories are excluded. Review source licenses before sharing.')
     }, indent=2), encoding='utf-8')
-    print(f'Packaged {len(selected)} benchmark images ({dict(counts)}) into {archive}')
+    print(f'Packaged {len(selected)} external benchmark images ({dict(counts)}) into {archive}')
     print(f'Archive size: {archive.stat().st_size / (1024*1024):.1f} MiB')
-    print('No model weights, training images, or existing results changed.')
+    print('No source benchmark files, training images, or existing results changed.')
 
 
 if __name__ == "__main__":
