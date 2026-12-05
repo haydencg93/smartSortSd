@@ -30,23 +30,34 @@ uint32_t last_print_ms = 0;
 float latest_distance_in = -1.0f;
 bool user_detected = false;
 
-float measure_distance_inches() {
-    digitalWrite(TRIG_PIN, LOW);
-    delayMicroseconds(2);
+unsigned long latest_echo_duration_us = 0;
 
+
+float measure_distance_inches() {
+    // Make sure the trigger starts LOW.
+    digitalWrite(TRIG_PIN, LOW);
+    delayMicroseconds(5);
+
+    // Send the ultrasonic trigger pulse.
     digitalWrite(TRIG_PIN, HIGH);
     delayMicroseconds(10);
     digitalWrite(TRIG_PIN, LOW);
 
+    // Wait for the echo pulse to begin, then measure its duration.
     const unsigned long duration =
-        pulseIn(ECHO_PIN, HIGH, ECHO_TIMEOUT_US);
+        pulseInLong(ECHO_PIN, HIGH, ECHO_TIMEOUT_US);
+
+    latest_echo_duration_us = duration;
 
     if (duration == 0) {
+        Serial.print("[Proximity] No echo received. ECHO pin state: ");
+        Serial.println(digitalRead(ECHO_PIN));
         return -1.0f;
     }
 
     return static_cast<float>(duration) / 148.0f;
 }
+
 
 void print_status(uint32_t now) {
     if (now - last_print_ms < 500) {
@@ -55,6 +66,11 @@ void print_status(uint32_t now) {
     last_print_ms = now;
 
     Serial.print("Distance: ");
+
+    Serial.print(" | Echo time: ");
+    Serial.print(latest_echo_duration_us);
+    Serial.print(" us");
+
     if (latest_distance_in < 0.0f) {
         Serial.print("No valid echo");
     } else {

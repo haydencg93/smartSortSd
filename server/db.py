@@ -82,6 +82,7 @@ class SupabaseRepo:
             image_path: str | None,
             bin_direction: str | None,
             material: str | None,
+            changed_material: str | None = None,
             status: str = "success",
     ) -> dict | None:
         """Save a completed camera classification review."""
@@ -96,6 +97,7 @@ class SupabaseRepo:
             "image_path": image_path,
             "bin_direction": bin_direction,
             "material": material,
+            "changed_material": changed_material,
             "status": status,
         }).execute()
 

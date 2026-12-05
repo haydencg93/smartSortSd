@@ -25,6 +25,7 @@ struct Feedback {
     Bin correct;
     Reason reason;
     const char* item;
+    const char* changed_material;
 };
 
 struct Callbacks {

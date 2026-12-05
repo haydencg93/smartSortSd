@@ -4,6 +4,7 @@
 #include <Arduino.h>
 #include <esp_heap_caps.h>
 #include <stdio.h>
+#include <qrcode.h>
 
 namespace ui {
 namespace {
@@ -27,6 +28,7 @@ constexpr uint32_t T_ANALYZE_MS   = 30000;
 constexpr uint32_t T_RESULT_MS    = 20000;
 constexpr uint32_t T_CORRECT_MS   = 20000;
 constexpr uint32_t T_THANKS_MS    = 3000;
+constexpr uint32_t T_QR_MS        = 5000;
 
 // ---------------------------------------------------------------------------
 // State
@@ -37,6 +39,7 @@ struct State {
     Bin  shown     = Bin::Recycle;   // what the classifier said
     Bin  corrected = Bin::Recycle;   // what the user says is right
     char item[48]  = "";
+    const char* changed_material = nullptr;
 
     float confidence = 0.0f;
     float latency_ms = 0.0f;
@@ -50,9 +53,13 @@ struct State {
     lv_obj_t* scr_result     = nullptr;   // used for screens 4, 5 and 8
     lv_obj_t* scr_pick       = nullptr;
     lv_obj_t* scr_reason     = nullptr;
+    lv_obj_t* scr_material   = nullptr;
     lv_obj_t* scr_special    = nullptr;
     lv_obj_t* scr_review     = nullptr;
     lv_obj_t* scr_wifi_error = nullptr;
+    lv_obj_t* scr_qr = nullptr;
+    QRCode qr;
+    uint8_t qr_data[512] = {};
 
     // widgets we need to update later
     lv_obj_t* bar          = nullptr;
@@ -176,6 +183,50 @@ void timeout_result_to_idle(lv_timer_t*) {
     if (S.cb.on_next_scan_ready) S.cb.on_next_scan_ready();
 }
 
+void qr_draw_cb(lv_event_t* e) {
+    lv_layer_t* layer = lv_event_get_layer(e);
+    lv_obj_t* obj = lv_event_get_target_obj(e);
+
+    lv_area_t coords;
+    lv_obj_get_coords(obj, &coords);
+
+    constexpr int32_t MODULE_SIZE = 5;
+    constexpr int32_t QUIET_ZONE = 4;
+
+    lv_draw_rect_dsc_t rect;
+    lv_draw_rect_dsc_init(&rect);
+    rect.bg_color = C_DARK;
+    rect.bg_opa = LV_OPA_COVER;
+    rect.border_width = 0;
+    rect.radius = 0;
+
+    for (uint8_t y = 0; y < S.qr.size; y++) {
+        for (uint8_t x = 0; x < S.qr.size; x++) {
+            if (!qrcode_getModule(&S.qr, x, y)) {
+                continue;
+            }
+
+            lv_area_t pixel;
+            pixel.x1 = coords.x1 + (x + QUIET_ZONE) * MODULE_SIZE;
+            pixel.y1 = coords.y1 + (y + QUIET_ZONE) * MODULE_SIZE;
+            pixel.x2 = pixel.x1 + MODULE_SIZE - 1;
+            pixel.y2 = pixel.y1 + MODULE_SIZE - 1;
+
+            lv_draw_rect(layer, &rect, &pixel);
+        }
+    }
+}
+
+void show_qr() {
+    arm_timeout(T_QR_MS, timeout_result_to_idle);
+    go(S.scr_qr);
+}
+
+void timeout_thanks_to_qr(lv_timer_t*) {
+    S.timeout = nullptr;
+    show_qr();
+}
+
 // ---------------------------------------------------------------------------
 // Screen 4/5/8: result screen (one screen, restyled per result)
 // ---------------------------------------------------------------------------
@@ -278,7 +329,7 @@ void apply_result(Bin bin, bool corrected) {
 // ---------------------------------------------------------------------------
 void send_feedback(Bin correct, Reason reason) {
     if (S.cb.on_feedback) {
-        Feedback f{S.shown, correct, reason, S.item};
+        Feedback f{S.shown, correct, reason, S.item, S.changed_material};
         S.cb.on_feedback(f);
     }
 }
@@ -286,8 +337,7 @@ void send_feedback(Bin correct, Reason reason) {
 // Screen 4/5 "Looks right"  ->  log confirmation, back to Idle
 void on_looks_right(lv_event_t*) {
     send_feedback(S.shown, Reason::None);
-    show_idle();
-    if (S.cb.on_next_scan_ready) S.cb.on_next_scan_ready();
+    show_qr();
 }
 
 // Screen 4/5 "That's wrong"  ->  Screen 6
@@ -309,12 +359,44 @@ void on_cancel(lv_event_t*) {
     go(S.scr_result);
 }
 
+// Screen 9: User selects the material they believe the item actually is.
+void on_pick_material(lv_event_t* e) {
+    S.changed_material = static_cast<const char*>(
+        lv_event_get_user_data(e)
+    );
+
+    send_feedback(S.corrected, Reason::WrongMaterial);
+    apply_result(S.corrected, true);
+
+    arm_timeout(T_THANKS_MS, timeout_thanks_to_qr);
+    go(S.scr_result);
+}
+
+// Cancel material selection and return to Screen 7.
+void on_material_cancel(lv_event_t*) {
+    arm_timeout(T_CORRECT_MS, timeout_to_idle);
+    go(S.scr_reason);
+}
+
 // Screen 7 reason / Skip  ->  log the correction, Screen 8, then Idle after 3s
 void on_reason(lv_event_t* e) {
     Reason r = (Reason)(intptr_t)lv_event_get_user_data(e);
+
+    // Wrong Material requires the user to identify the actual material.
+    if (r == Reason::WrongMaterial) {
+        S.changed_material = nullptr;
+        arm_timeout(T_CORRECT_MS, timeout_to_idle);
+        go(S.scr_material);
+        return;
+    }
+
+    // Other feedback reasons continue working as before.
+    S.changed_material = nullptr;
+
     send_feedback(S.corrected, r);
-    apply_result(S.corrected, /*corrected=*/true);
-    arm_timeout(T_THANKS_MS, timeout_result_to_idle);
+    apply_result(S.corrected, true);
+
+    arm_timeout(T_THANKS_MS, timeout_thanks_to_qr);
     go(S.scr_result);
 }
 
@@ -567,6 +649,67 @@ void build_reason() {                     // Screen 7
                 &lv_font_montserrat_20, 2, lv_color_hex(0xBDB7AB), on_reason, (void*)(intptr_t)Reason::None);
 }
 
+void build_material() {                   // Screen 9
+    S.scr_material = new_screen(C_WHITE);
+
+    make_header(
+        S.scr_material,
+        "What is the correct material?",
+        C_RUST
+    );
+
+    struct MaterialOption {
+        const char* name;
+        int32_t x;
+        int32_t y;
+    };
+
+    const MaterialOption materials[] = {
+        {"Cardboard", 30, 68},
+        {"Glass",     250, 68},
+        {"Metal",     30, 116},
+        {"Paper",     250, 116},
+        {"Plastic",   30, 164},
+        {"Rubber",    250, 164},
+        {"Textile",   30, 212},
+        {"Trash",     250, 212},
+    };
+
+    for (const MaterialOption& m : materials) {
+        make_button(
+            S.scr_material,
+            m.name,
+            m.x,
+            m.y,
+            200,
+            42,
+            C_WHITE,
+            C_RUST,
+            &lv_font_montserrat_16,
+            2,
+            C_RUST,
+            on_pick_material,
+            (void*)m.name
+        );
+    }
+
+    make_button(
+        S.scr_material,
+        "Cancel",
+        (W - 170) / 2,
+        265,
+        170,
+        45,
+        C_GREY,
+        C_TEXT,
+        &lv_font_montserrat_16,
+        2,
+        lv_color_hex(0xBDB7AB),
+        on_material_cancel,
+        nullptr
+    );
+}
+
 
 void on_special_done(lv_event_t*) {
     show_idle();
@@ -634,6 +777,51 @@ void build_manual_review() {
         &lv_font_montserrat_20, 0, C_GREEN, on_special_done, nullptr);
 }
 
+void build_qr() {
+    S.scr_qr = new_screen(C_WHITE);
+
+    make_header(S.scr_qr, "SMART SORT DASHBOARD", C_GREEN);
+
+    // Generate a Version 3 QR code containing the dashboard URL.
+    const char* dashboard_url = "http://10.67.162.143:8501";
+
+    qrcode_initText(
+        &S.qr,
+        S.qr_data,
+        3,
+        ECC_LOW,
+        dashboard_url
+    );
+
+    // White QR-code background, including the quiet zone.
+    constexpr int32_t QR_DISPLAY_SIZE = 185;
+
+    lv_obj_t* qr_box = make_box(
+        S.scr_qr,
+        (W - QR_DISPLAY_SIZE) / 2,
+        65,
+        QR_DISPLAY_SIZE,
+        QR_DISPLAY_SIZE
+    );
+
+    lv_obj_set_style_bg_color(qr_box, C_WHITE, 0);
+    lv_obj_set_style_bg_opa(qr_box, LV_OPA_COVER, 0);
+
+    lv_obj_add_event_cb(qr_box, qr_draw_cb, LV_EVENT_DRAW_MAIN, nullptr);
+
+    lv_obj_align(
+        make_label(
+            S.scr_qr,
+            "Scan to view Smart Sort data",
+            &lv_font_montserrat_16,
+            C_TEXT
+        ),
+        LV_ALIGN_TOP_MID,
+        0,
+        263
+    );
+}
+
 void build_wifi_error() {
     S.scr_wifi_error = new_screen(C_WHITE);
 
@@ -693,8 +881,10 @@ void init(const Callbacks& cb) {
     build_result();
     build_pick();
     build_reason();
+    build_material();
     build_special_disposal();
     build_manual_review();
+    build_qr();
     build_wifi_error();
 
     go(S.scr_idle, /*animate=*/false);

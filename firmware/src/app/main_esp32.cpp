@@ -114,6 +114,9 @@ void on_presence_changed(bool active) {
     if (active) {
         board::backlight_on();
         demo_flow_start_scan();
+    } else if (demo_flow_is_busy()) {
+        Serial.println("[Proximity] Inactivity timeout ignored: transaction in progress.");
+        board::backlight_on();
     } else {
         demo_flow_cancel();
         ui::show_idle();

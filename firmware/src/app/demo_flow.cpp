@@ -27,7 +27,6 @@ static const char* CLASSIFIER_URL =
 static const char* MULTIPART_BOUNDARY =
     "----SmartSortBoundary7MA4YWxkTrZu0gW";
 
-// Keep requests spaced apart even if the presence sensor fires repeatedly.
 static constexpr uint32_t MIN_CLASSIFY_INTERVAL_MS = 3000;
 
 // ---------------------------------------------------------------------------
@@ -36,8 +35,10 @@ static constexpr uint32_t MIN_CLASSIFY_INTERVAL_MS = 3000;
 
 static lv_timer_t* pending_flow_timer = nullptr;
 static lv_timer_t* result_poll_timer = nullptr;
+static lv_timer_t* image_upload_poll_timer = nullptr;
 
 static QueueHandle_t classifier_result_queue = nullptr;
+static QueueHandle_t image_upload_result_queue = nullptr;
 
 static volatile bool classifier_busy = false;
 static volatile bool flow_active = false;
@@ -54,12 +55,11 @@ static bool classifier_cooldown_active() {
 }
 
 // ---------------------------------------------------------------------------
-// Data passed between the main loop and classifier task
+// Data passed between tasks
 // ---------------------------------------------------------------------------
 
 struct ClassificationResult {
     uint32_t generation;
-
     bool success;
 
     char classification[32];
@@ -70,12 +70,20 @@ struct ClassificationResult {
     float latency_ms;
 };
 
-static ClassificationResult last_reviewed_result = {};
-static bool has_reviewed_result = false;
+struct ImageUploadResult {
+    uint32_t generation;
+    bool success;
+    char image_path[256];
+};
 
 struct ClassificationRequest {
     uint32_t generation;
+    uint8_t* jpeg_data;
+    size_t jpeg_size;
+};
 
+struct ImageUploadRequest {
+    uint32_t generation;
     uint8_t* jpeg_data;
     size_t jpeg_size;
 };
@@ -85,6 +93,7 @@ struct ReviewSaveRequest {
     char category[16];
     char feedback_reason[64];
     char material[48];
+    char changed_material[48];
     char image_path[256];
 
     float confidence;
@@ -93,6 +102,16 @@ struct ReviewSaveRequest {
     bool feedback_provided;
     bool has_reason;
 };
+
+static ClassificationResult last_reviewed_result = {};
+static bool has_reviewed_result = false;
+
+// Tracks whether the current image upload has finished.
+static bool image_upload_completed = false;
+static char completed_image_path[256] = {};
+
+// Holds feedback until the image path is available.
+static ReviewSaveRequest* pending_review_save_request = nullptr;
 
 // ---------------------------------------------------------------------------
 // Timer helper
@@ -155,8 +174,11 @@ static bool parse_classifier_response(
             material->valuestring
         );
 
-        result.confidence = static_cast<float>(confidence->valuedouble);
-        result.latency_ms = static_cast<float>(latency->valuedouble);
+        result.confidence =
+            static_cast<float>(confidence->valuedouble);
+
+        result.latency_ms =
+            static_cast<float>(latency->valuedouble);
     }
 
     cJSON_Delete(root);
@@ -165,7 +187,7 @@ static bool parse_classifier_response(
 }
 
 // ---------------------------------------------------------------------------
-// Multipart HTTP upload
+// Classifier HTTP request
 // ---------------------------------------------------------------------------
 
 static bool classify_image(
@@ -255,13 +277,22 @@ static bool classify_image(
     );
 
     Serial.printf(
-        "[API] Uploading JPEG: %u bytes\n",
+        "[API] Uploading JPEG to classifier: %u bytes\n",
         static_cast<unsigned int>(jpeg_size)
     );
 
+    uint32_t request_started_ms = millis();
+
     int status_code = http.POST(body, total_size);
 
+    uint32_t request_elapsed_ms = millis() - request_started_ms;
+
     free(body);
+
+    Serial.printf(
+        "[TIMING] Full classification HTTP request: %lu ms\n",
+        static_cast<unsigned long>(request_elapsed_ms)
+    );
 
     bool success = false;
 
@@ -272,6 +303,12 @@ static bool classify_image(
         Serial.println(response);
 
         success = parse_classifier_response(response, result);
+
+        // Use the full ESP32 HTTP request time for the displayed latency.
+        if (success) {
+            result.latency_ms =
+                static_cast<float>(request_elapsed_ms);
+        }
     } else {
         Serial.printf(
             "[API] HTTP request failed. Status: %d\n",
@@ -288,6 +325,9 @@ static bool classify_image(
     return success;
 }
 
+// ---------------------------------------------------------------------------
+// Image upload HTTP request
+// ---------------------------------------------------------------------------
 
 static bool upload_image(
     uint8_t* jpeg_data,
@@ -334,7 +374,6 @@ static bool upload_image(
         Serial.println("[IMAGE] Server response:");
         Serial.println(response);
 
-        // Extract the image_path returned by the server.
         int key_position = response.indexOf("\"image_path\"");
 
         if (key_position >= 0) {
@@ -386,11 +425,54 @@ static bool upload_image(
     return success;
 }
 
+// ---------------------------------------------------------------------------
+// Background image-upload task
+// ---------------------------------------------------------------------------
+
+static void image_upload_task(void* parameter) {
+    ImageUploadRequest* request =
+        static_cast<ImageUploadRequest*>(parameter);
+
+    ImageUploadResult result = {};
+
+    result.generation = request->generation;
+
+    Serial.println("[IMAGE] Background upload task started.");
+
+    result.success = upload_image(
+        request->jpeg_data,
+        request->jpeg_size,
+        result.image_path,
+        sizeof(result.image_path)
+    );
+
+    if (!result.success) {
+        Serial.println(
+            "[IMAGE] WARNING: Image upload failed. "
+            "Classification is still available."
+        );
+    }
+
+    if (image_upload_result_queue != nullptr) {
+        xQueueOverwrite(image_upload_result_queue, &result);
+    }
+
+    // This task owns the JPEG after it is handed off by classifier_task.
+    free(request->jpeg_data);
+    free(request);
+
+    Serial.println("[IMAGE] Background upload task finished.");
+
+    // Keep the existing scan lock until the upload is complete.
+    // This does NOT control the analyzing screen.
+    classifier_busy = false;
+
+    vTaskDelete(nullptr);
+}
 
 // ---------------------------------------------------------------------------
 // Background classifier task
 // ---------------------------------------------------------------------------
-
 
 static void classifier_task(void* parameter) {
     ClassificationRequest* request =
@@ -402,41 +484,110 @@ static void classifier_task(void* parameter) {
 
     Serial.println("[API] Classification task started.");
 
-    // First, classify the captured image.
+    uint32_t classification_started_ms = millis();
+
     result.success = classify_image(
         request->jpeg_data,
         request->jpeg_size,
         result
     );
 
-    // If classification succeeded, upload the same JPEG to Supabase.
-    // This must happen before freeing jpeg_data.
-    if (result.success) {
-        Serial.println("[IMAGE] Classification successful. Uploading image...");
+    Serial.printf(
+        "[TIMING] Classification response received after %lu ms\n",
+        static_cast<unsigned long>(
+            millis() - classification_started_ms
+        )
+    );
 
-        bool image_uploaded = upload_image(
-            request->jpeg_data,
-            request->jpeg_size,
-            result.image_path,
-            sizeof(result.image_path)
+    // IMPORTANT:
+    // Send the classification result immediately.
+    // Do not perform the image upload in this task.
+    if (classifier_result_queue != nullptr) {
+        xQueueOverwrite(classifier_result_queue, &result);
+
+        Serial.printf(
+            "[TIMING] Classification result queued at %lu ms\n",
+            static_cast<unsigned long>(millis())
         );
-
-        if (!image_uploaded) {
-            Serial.println(
-                "[IMAGE] WARNING: Image upload failed. "
-                "Classification will still be available."
-            );
-        }
     }
 
-    // The JPEG is no longer needed after both requests finish.
-    free(request->jpeg_data);
-    free(request);
+    if (result.success) {
+        // Transfer JPEG ownership to the separate upload task.
+        ImageUploadRequest* upload_request =
+            static_cast<ImageUploadRequest*>(
+                malloc(sizeof(ImageUploadRequest))
+            );
 
-    Serial.printf(
-        "[API] Classification task finished. Success: %s\n",
-        result.success ? "yes" : "no"
-    );
+        if (upload_request != nullptr) {
+            upload_request->generation = request->generation;
+            upload_request->jpeg_data = request->jpeg_data;
+            upload_request->jpeg_size = request->jpeg_size;
+
+            // The upload task now owns the JPEG.
+            request->jpeg_data = nullptr;
+
+            BaseType_t task_created = xTaskCreate(
+                image_upload_task,
+                "ImageUploadTask",
+                8192,
+                upload_request,
+                0,
+                nullptr
+            );
+
+            if (task_created != pdPASS) {
+                Serial.println(
+                    "[IMAGE] ERROR: Could not create upload task."
+                );
+
+                free(upload_request->jpeg_data);
+                free(upload_request);
+
+                ImageUploadResult failed_result = {};
+                failed_result.generation = request->generation;
+                failed_result.success = false;
+
+                if (image_upload_result_queue != nullptr) {
+                    xQueueOverwrite(
+                        image_upload_result_queue,
+                        &failed_result
+                    );
+                }
+
+                classifier_busy = false;
+            } else {
+                Serial.println(
+                    "[IMAGE] Image upload handed to background task."
+                );
+            }
+        } else {
+            Serial.println(
+                "[IMAGE] ERROR: Could not allocate upload request."
+            );
+
+            free(request->jpeg_data);
+            request->jpeg_data = nullptr;
+
+            ImageUploadResult failed_result = {};
+            failed_result.generation = request->generation;
+            failed_result.success = false;
+
+            if (image_upload_result_queue != nullptr) {
+                xQueueOverwrite(
+                    image_upload_result_queue,
+                    &failed_result
+                );
+            }
+
+            classifier_busy = false;
+        }
+    } else {
+        // No image upload is needed after a failed classification.
+        free(request->jpeg_data);
+        request->jpeg_data = nullptr;
+
+        classifier_busy = false;
+    }
 
     if (result.success) {
         Serial.printf(
@@ -446,25 +597,15 @@ static void classifier_task(void* parameter) {
             result.confidence,
             result.latency_ms
         );
-
-        Serial.printf(
-            "[IMAGE] Image path: %s\n",
-            result.image_path[0] != '\0'
-                ? result.image_path
-                : "Not uploaded"
-        );
     }
 
-    // Send the result to the LVGL/main-loop side.
-    if (classifier_result_queue != nullptr) {
-        xQueueOverwrite(classifier_result_queue, &result);
-    }
+    // The JPEG is either owned by the upload task or has been freed.
+    free(request);
 
-    classifier_busy = false;
+    Serial.println("[API] Classifier task finished.");
 
     vTaskDelete(nullptr);
 }
-
 
 // ---------------------------------------------------------------------------
 // Start background classification
@@ -479,10 +620,9 @@ static void start_classifier(uint8_t* jpeg_data, size_t jpeg_size) {
         return;
     }
 
-    // This second check protects the API boundary if another caller bypasses
-    // the scan-start guard or the cooldown changes while a scan is in progress.
     if (classifier_cooldown_active()) {
         Serial.println("[API] Request suppressed by the minimum interval.");
+
         free(jpeg_data);
         flow_active = false;
         ui::show_manual_review();
@@ -498,6 +638,7 @@ static void start_classifier(uint8_t* jpeg_data, size_t jpeg_size) {
         Serial.println("[API] ERROR: Could not allocate request.");
 
         free(jpeg_data);
+        flow_active = false;
         ui::show_manual_review();
         return;
     }
@@ -527,12 +668,13 @@ static void start_classifier(uint8_t* jpeg_data, size_t jpeg_size) {
         free(request->jpeg_data);
         free(request);
 
+        flow_active = false;
         ui::show_manual_review();
     }
 }
 
 // ---------------------------------------------------------------------------
-// Main-loop result handling
+// Main-loop classification result handling
 // ---------------------------------------------------------------------------
 
 static void poll_classifier_result(lv_timer_t*) {
@@ -550,16 +692,24 @@ static void poll_classifier_result(lv_timer_t*) {
         return;
     }
 
-    // Ignore results belonging to an earlier or cancelled scan.
     if (!flow_active || result.generation != flow_generation) {
         Serial.println("[API] Ignoring an outdated classification result.");
         return;
     }
 
+    // The analyzing screen ends here, as soon as the response is processed.
     flow_active = false;
 
+    Serial.printf(
+        "[TIMING] UI processing classification result at %lu ms\n",
+        static_cast<unsigned long>(millis())
+    );
+
     if (!result.success) {
-        Serial.println("[API] Classification failed. Requesting manual review.");
+        Serial.println(
+            "[API] Classification failed. Requesting manual review."
+        );
+
         ui::show_manual_review();
         return;
     }
@@ -579,15 +729,21 @@ static void poll_classifier_result(lv_timer_t*) {
         ui::show_result(
             ui::Bin::Trash,
             result.material,
-            result.confidence, 
+            result.confidence,
             result.latency_ms
         );
     }
     else if (strcmp(result.classification, "special_disposal") == 0) {
-        ui::show_special_disposal(result.confidence, result.latency_ms);
+        ui::show_special_disposal(
+            result.confidence,
+            result.latency_ms
+        );
     }
     else if (strcmp(result.classification, "manual_review") == 0) {
-        ui::show_manual_review(result.confidence, result.latency_ms);
+        ui::show_manual_review(
+            result.confidence,
+            result.latency_ms
+        );
     }
     else {
         Serial.println("[API] ERROR: Unknown classification.");
@@ -610,12 +766,12 @@ static void step_analyze(lv_timer_t* timer) {
 
     Serial.println("[Camera] Capturing final image...");
 
-    // Capture a JPEG before show_analyzing() shuts down the camera.
     uint8_t* jpeg_data = nullptr;
     size_t jpeg_size = 0;
 
     if (!camera::capture_jpeg(&jpeg_data, jpeg_size)) {
         Serial.println("[Camera] ERROR: JPEG capture failed.");
+
         ui::show_manual_review();
         flow_active = false;
         return;
@@ -626,10 +782,9 @@ static void step_analyze(lv_timer_t* timer) {
         static_cast<unsigned int>(jpeg_size)
     );
 
-    // This stops the camera and displays the analyzing screen.
+    // The analyzing screen is displayed while waiting for classification.
     ui::show_analyzing();
 
-    // The actual HTTP request runs in a separate task.
     start_classifier(jpeg_data, jpeg_size);
 }
 
@@ -660,17 +815,25 @@ static void resume_scan_after_cooldown(lv_timer_t* timer) {
     if (pending_flow_timer == timer) {
         pending_flow_timer = nullptr;
     }
+
     scan_start_pending = false;
     on_idle_tapped();
 }
 
 static void on_idle_tapped() {
     if (classifier_busy) {
-        Serial.println("[API] Previous classification is still running.");
+        Serial.println("[API] Previous classification/upload is still running.");
         return;
     }
 
-    // A presence edge or repeated UI event must not restart an active scan.
+    if ((has_reviewed_result ||
+         pending_review_save_request != nullptr) &&
+        !image_upload_completed) {
+
+        Serial.println("[IMAGE] Previous image upload is still finishing.");
+        return;
+    }
+
     if (flow_active) {
         Serial.println("[Flow] Scan already active; ignoring repeated trigger.");
         return;
@@ -682,9 +845,14 @@ static void on_idle_tapped() {
     }
 
     if (classifier_cooldown_active()) {
-        const uint32_t elapsed = millis() - last_classifier_start_ms;
-        const uint32_t wait_ms = MIN_CLASSIFY_INTERVAL_MS - elapsed;
+        const uint32_t elapsed =
+            millis() - last_classifier_start_ms;
+
+        const uint32_t wait_ms =
+            MIN_CLASSIFY_INTERVAL_MS - elapsed;
+
         Serial.println("[API] Scan queued until the request cooldown ends.");
+
         scan_start_pending = true;
         after(wait_ms, resume_scan_after_cooldown);
         return;
@@ -692,13 +860,19 @@ static void on_idle_tapped() {
 
     flow_generation++;
     has_reviewed_result = false;
+
+    image_upload_completed = false;
+    completed_image_path[0] = '\0';
+
     flow_active = true;
 
     Serial.println("[Flow] Starting new scan.");
 
     ui::show_scan_prompt();
+
     countdown_remaining = 3;
     ui::show_countdown(countdown_remaining);
+
     after(1000, countdown_tick);
 }
 
@@ -724,6 +898,10 @@ void demo_flow_cancel() {
     Serial.println("[Flow] Scan cancelled.");
 }
 
+// ---------------------------------------------------------------------------
+// Feedback helpers
+// ---------------------------------------------------------------------------
+
 static const char* bin_to_category(ui::Bin bin) {
     return bin == ui::Bin::Recycle ? "recycling" : "trash";
 }
@@ -748,12 +926,17 @@ static const char* reason_to_text(ui::Reason reason) {
     }
 }
 
+// ---------------------------------------------------------------------------
+// Save transaction task
+// ---------------------------------------------------------------------------
+
 static void save_review_task(void* parameter) {
     ReviewSaveRequest* request =
         static_cast<ReviewSaveRequest*>(parameter);
 
     if (WiFi.status() != WL_CONNECTED) {
         Serial.println("[Database] ERROR: WiFi is disconnected.");
+
         free(request);
         vTaskDelete(nullptr);
         return;
@@ -764,18 +947,33 @@ static void save_review_task(void* parameter) {
     cJSON_AddStringToObject(
         root, "original_category", request->original_category
     );
+
     cJSON_AddStringToObject(
         root, "category", request->category
     );
+
     cJSON_AddStringToObject(
         root, "material", request->material
     );
+
+    if (request->changed_material[0] != '\0') {
+        cJSON_AddStringToObject(
+            root,
+            "changed_material",
+            request->changed_material
+        );
+    } else {
+        cJSON_AddNullToObject(root, "changed_material");
+    }
+
     cJSON_AddNumberToObject(
         root, "confidence", request->confidence
     );
+
     cJSON_AddNumberToObject(
         root, "latency_ms", request->latency_ms
     );
+
     cJSON_AddBoolToObject(
         root, "feedback_provided", request->feedback_provided
     );
@@ -802,6 +1000,7 @@ static void save_review_task(void* parameter) {
 
     if (json == nullptr) {
         Serial.println("[Database] ERROR: Could not create JSON.");
+
         free(request);
         vTaskDelete(nullptr);
         return;
@@ -818,6 +1017,7 @@ static void save_review_task(void* parameter) {
 
     if (!http.begin(client, url)) {
         Serial.println("[Database] ERROR: Could not initialize HTTP.");
+
         free(json);
         free(request);
         vTaskDelete(nullptr);
@@ -860,6 +1060,89 @@ static void save_review_task(void* parameter) {
     vTaskDelete(nullptr);
 }
 
+static void start_review_save(ReviewSaveRequest* request) {
+    BaseType_t task_created = xTaskCreate(
+        save_review_task,
+        "SaveReviewTask",
+        8192,
+        request,
+        1,
+        nullptr
+    );
+
+    if (task_created != pdPASS) {
+        Serial.println("[Database] ERROR: Could not create save task.");
+        free(request);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Image-upload result handling
+// ---------------------------------------------------------------------------
+
+static void poll_image_upload_result(lv_timer_t*) {
+    if (image_upload_result_queue == nullptr) {
+        return;
+    }
+
+    ImageUploadResult image_result = {};
+
+    if (xQueueReceive(
+            image_upload_result_queue,
+            &image_result,
+            0
+        ) != pdTRUE) {
+        return;
+    }
+
+    if (image_result.generation != flow_generation) {
+        Serial.println("[IMAGE] Ignoring an outdated upload result.");
+        return;
+    }
+
+    image_upload_completed = true;
+
+    if (image_result.success) {
+        snprintf(
+            completed_image_path,
+            sizeof(completed_image_path),
+            "%s",
+            image_result.image_path
+        );
+
+        Serial.printf(
+            "[IMAGE] Upload completed. Path: %s\n",
+            completed_image_path
+        );
+    } else {
+        completed_image_path[0] = '\0';
+
+        Serial.println(
+            "[IMAGE] Upload finished without an image path."
+        );
+    }
+
+    if (pending_review_save_request != nullptr) {
+        ReviewSaveRequest* request =
+            pending_review_save_request;
+
+        pending_review_save_request = nullptr;
+
+        snprintf(
+            request->image_path,
+            sizeof(request->image_path),
+            "%s",
+            completed_image_path
+        );
+
+        start_review_save(request);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// User feedback handling
+// ---------------------------------------------------------------------------
+
 static void on_feedback(const ui::Feedback& f) {
     printf(
         "[feedback] item=\"%s\" shown=%s correct=%s reason=%d\n",
@@ -873,6 +1156,7 @@ static void on_feedback(const ui::Feedback& f) {
         Serial.println(
             "[Database] ERROR: No classification result available."
         );
+
         return;
     }
 
@@ -908,12 +1192,24 @@ static void on_feedback(const ui::Feedback& f) {
         "%s",
         last_reviewed_result.material
     );
-    snprintf(
-        request->image_path,
-        sizeof(request->image_path),
-        "%s",
-        last_reviewed_result.image_path
-    );
+
+    if (f.changed_material != nullptr) {
+        snprintf(
+            request->changed_material,
+            sizeof(request->changed_material),
+            "%s",
+            f.changed_material
+        );
+    }
+
+    if (image_upload_completed) {
+        snprintf(
+            request->image_path,
+            sizeof(request->image_path),
+            "%s",
+            completed_image_path
+        );
+    }
 
     const char* reason = reason_to_text(f.reason);
 
@@ -937,20 +1233,20 @@ static void on_feedback(const ui::Feedback& f) {
     // Prevent this same classification from being saved twice.
     has_reviewed_result = false;
 
-    BaseType_t task_created = xTaskCreate(
-        save_review_task,
-        "SaveReviewTask",
-        8192,
-        request,
-        1,
-        nullptr
-    );
+    if (image_upload_completed) {
+        start_review_save(request);
+    } else {
+        pending_review_save_request = request;
 
-    if (task_created != pdPASS) {
-        Serial.println("[Database] ERROR: Could not create save task.");
-        free(request);
+        Serial.println(
+            "[Database] Waiting for image upload before saving transaction."
+        );
     }
 }
+
+// ---------------------------------------------------------------------------
+// Initialization
+// ---------------------------------------------------------------------------
 
 void demo_flow_init(void (*on_next_scan_ready)()) {
     classifier_result_queue = xQueueCreate(
@@ -958,16 +1254,35 @@ void demo_flow_init(void (*on_next_scan_ready)()) {
         sizeof(ClassificationResult)
     );
 
+    image_upload_result_queue = xQueueCreate(
+        1,
+        sizeof(ImageUploadResult)
+    );
+
     if (classifier_result_queue == nullptr) {
         Serial.println("[API] ERROR: Could not create result queue.");
     }
 
-    // This timer runs on the LVGL thread and safely applies results.
+    if (image_upload_result_queue == nullptr) {
+        Serial.println("[IMAGE] ERROR: Could not create upload result queue.");
+    }
+
+    // Check for classifier responses frequently.
     result_poll_timer = lv_timer_create(
         poll_classifier_result,
+        10,
+        nullptr
+    );
+
+    image_upload_poll_timer = lv_timer_create(
+        poll_image_upload_result,
         100,
         nullptr
     );
+
+    if (image_upload_poll_timer == nullptr) {
+        Serial.println("[IMAGE] ERROR: Could not create upload polling timer.");
+    }
 
     ui::Callbacks cb;
 
@@ -978,4 +1293,16 @@ void demo_flow_init(void (*on_next_scan_ready)()) {
     ui::init(cb);
 
     Serial.println("[Flow] Real classifier integration initialized.");
+}
+
+// ---------------------------------------------------------------------------
+// Flow status
+// ---------------------------------------------------------------------------
+
+bool demo_flow_is_busy() {
+    return flow_active ||
+           classifier_busy ||
+           has_reviewed_result ||
+           pending_review_save_request != nullptr ||
+           scan_start_pending;
 }

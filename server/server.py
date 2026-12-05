@@ -81,6 +81,16 @@ class FinalizedReview(BaseModel):
     feedback_reason: str | None = Field(default=None, max_length=1000)
     image_path: str | None = None
     material: str | None = None
+    changed_material: Literal[
+        "cardboard",
+        "glass",
+        "metal",
+        "paper",
+        "plastic",
+        "rubber",
+        "textile",
+        "trash",
+    ] | None = None
 
     @field_validator("original_category", "category", mode="before")
     @classmethod
@@ -94,6 +104,13 @@ class FinalizedReview(BaseModel):
     def clean_feedback_reason(cls, value):
         if isinstance(value, str):
             return value.strip() or None
+        return value
+
+    @field_validator("changed_material", mode="before")
+    @classmethod
+    def clean_changed_material(cls, value):
+        if isinstance(value, str):
+            return value.strip().lower() or None
         return value
 
 def error(status: int, message: str) -> JSONResponse:
@@ -145,6 +162,7 @@ def finalize_transaction(
         review.feedback_provided
         or review.category != review.original_category
         or review.feedback_reason is not None
+        or review.changed_material is not None
     )
 
     try:
@@ -158,6 +176,7 @@ def finalize_transaction(
             image_path=review.image_path,
             bin_direction=direction,
             material=review.material,
+            changed_material=review.changed_material,
             status="success",
         )
     except Exception:
