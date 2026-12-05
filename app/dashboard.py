@@ -17,9 +17,7 @@ Expected transactions table schema (created by ``server.py``):
 
 Run with:  streamlit run dashboard.py
 """
-
 import os
-import sqlite3
 import warnings
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -29,6 +27,14 @@ import numpy as np
 import pandas as pd
 import streamlit as st
 from PIL import Image, ImageDraw
+import sys
+from pathlib import Path
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+
+from server.db import fetch_transactions
 
 warnings.filterwarnings("ignore", category=alt.AltairDeprecationWarning) # 
 
@@ -202,13 +208,15 @@ def _ensure_mock_images() -> dict:
 # Data loading
 # ----------------------------------------------------------------------------
 
-@st.cache_data(ttl=10)  # short TTL so the dashboard stays close to live once real data exists
+@st.cache_data(ttl=10)
 def load_data() -> pd.DataFrame:
-    """Load transactions from the configured SQLite database."""
-    if not os.path.exists(DB_PATH):
+    """Load transactions from the Supabase database."""
+    rows = fetch_transactions()
+
+    if not rows:
         return pd.DataFrame()
-    with sqlite3.connect(DB_PATH) as connection:
-        df = pd.read_sql_query("SELECT * FROM transactions", connection)
+
+    df = pd.DataFrame(rows)
     df["timestamp"] = pd.to_datetime(df["timestamp"])
     return df
 
@@ -291,10 +299,10 @@ else:
 
 if df_raw.empty:
     st.title("Waste sorter dashboard", icon=":material/recycling:")
-    if not os.path.exists(DB_PATH):
-        st.info("No database was found. Choose Sample data to preview the dashboard.")
-    else:
-        st.info("The database is ready, but it has no classified transactions yet.")
+    st.info(
+        "The Supabase database is connected, but no transactions were found. "
+        "Choose Sample data to preview the dashboard."
+    )
     st.stop()
 
 st.sidebar.markdown("### Filters")
@@ -346,8 +354,7 @@ st.title("Waste sorter dashboard", icon=":material/recycling:")
 st.caption(
     "Disposal recommendation activity for Iowa City · "
     f"{data_source} · {len(df):,} transactions in range · "
-    f"Updated {datetime.now().strftime('%b %-d, %Y at %-I:%M %p')}"
-)
+    f"Updated {datetime.now().strftime('%b %d, %Y at %I:%M %p')}")
 
 if df.empty:
     st.warning("No transactions match the current filters.")
@@ -426,8 +433,8 @@ with tab_overview:
         st.altair_chart(themed(chart, height=280), width="stretch", key="chart_category_totals")
 
     available_days = sorted(df["timestamp"].dt.date.unique(), reverse=True)
-    day_options = ["All days in range"] + [d.strftime("%a, %b %-d, %Y") for d in available_days]
-    day_lookup = {d.strftime("%a, %b %-d, %Y"): d for d in available_days}
+    day_options = ["All days in range"] + [d.strftime("%a, %b %d, %Y") for d in available_days]
+    day_lookup = {d.strftime("%a, %b %d, %Y"): d for d in available_days}
 
     hour_col, _ = st.columns([1, 2])
     with hour_col:
@@ -647,4 +654,8 @@ with tab_log:
         mime="text/csv",
     )
 
-st.caption(f"Data source: `{DB_PATH}`")
+st.caption(
+    "Data source: Supabase (live transactions)"
+    if data_source == "Live database"
+    else "Data source: Sample data (not saved)"
+)

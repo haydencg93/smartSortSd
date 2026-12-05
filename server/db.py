@@ -71,6 +71,38 @@ class SupabaseRepo:
         ).execute()
         return path
 
+    def save_camera_transaction(
+            self,
+            original_category: str,
+            category: str,
+            confidence: float | None,
+            latency_ms: float,
+            feedback_provided: bool,
+            feedback_reason: str | None,
+            image_path: str | None,
+            bin_direction: str | None,
+            material: str | None,
+            changed_material: str | None = None,
+            status: str = "success",
+    ) -> dict | None:
+        """Save a completed camera classification review."""
+        result = client().table("transactions").insert({
+            "input_method": "image",
+            "original_category": original_category,
+            "category": category,
+            "confidence": confidence,
+            "latency_ms": latency_ms,
+            "feedback_provided": feedback_provided,
+            "feedback_reason": feedback_reason,
+            "image_path": image_path,
+            "bin_direction": bin_direction,
+            "material": material,
+            "changed_material": changed_material,
+            "status": status,
+        }).execute()
+
+        return result.data[0] if result.data else None
+
 
 def fetch_transactions(page_size: int = 1000) -> list[dict]:
     """Fetch all transactions, oldest first.
