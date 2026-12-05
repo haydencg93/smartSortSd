@@ -189,6 +189,30 @@ static bool parse_classifier_response(
 // ---------------------------------------------------------------------------
 // Classifier HTTP request
 // ---------------------------------------------------------------------------
+static bool write_all(
+    WiFiClient& client,
+    const uint8_t* data,
+    size_t length
+) {
+    size_t sent = 0;
+
+    while (sent < length) {
+        size_t written = client.write(data + sent, length - sent);
+
+        if (written == 0) {
+            if (!client.connected()) {
+                return false;
+            }
+
+            delay(1);
+            continue;
+        }
+
+        sent += written;
+    }
+
+    return true;
+}
 
 static bool classify_image(
     uint8_t* jpeg_data,
@@ -201,23 +225,18 @@ static bool classify_image(
     }
 
     WiFiClient client;
-    HTTPClient http;
+    client.setTimeout(15000);
 
-    http.setConnectTimeout(5000);
-    http.setTimeout(15000);
+    constexpr uint16_t CLASSIFIER_PORT = 8001;
+
+    IPAddress classifier_ip(10, 67, 162, 143);
 
     Serial.println("[API] Connecting to classifier...");
 
-    if (!http.begin(client, CLASSIFIER_URL)) {
-        Serial.println("[API] ERROR: Could not initialize HTTP.");
+    if (!client.connect(classifier_ip, CLASSIFIER_PORT)) {
+        Serial.println("[API] ERROR: Could not connect to classifier.");
         return false;
     }
-
-    String content_type =
-        String("multipart/form-data; boundary=") + MULTIPART_BOUNDARY;
-
-    http.addHeader("Content-Type", content_type);
-    http.addHeader("Connection", "close");
 
     char multipart_header[256];
 
@@ -245,7 +264,7 @@ static bool classify_image(
         static_cast<size_t>(footer_length) >= sizeof(multipart_footer)) {
 
         Serial.println("[API] ERROR: Multipart formatting failed.");
-        http.end();
+        client.stop();
         return false;
     }
 
@@ -254,57 +273,155 @@ static bool classify_image(
         jpeg_size +
         static_cast<size_t>(footer_length);
 
-    uint8_t* body = static_cast<uint8_t*>(malloc(total_size));
+    char request_headers[512];
 
-    if (body == nullptr) {
-        Serial.println("[API] ERROR: Could not allocate upload buffer.");
-        http.end();
+    int request_length = snprintf(
+        request_headers,
+        sizeof(request_headers),
+        "POST /classify HTTP/1.1\r\n"
+        "Host: 10.67.162.143:8001\r\n"
+        "Content-Type: multipart/form-data; boundary=%s\r\n"
+        "Content-Length: %u\r\n"
+        "Connection: close\r\n"
+        "\r\n",
+        MULTIPART_BOUNDARY,
+        static_cast<unsigned int>(total_size)
+    );
+
+    if (request_length <= 0 ||
+        static_cast<size_t>(request_length) >= sizeof(request_headers)) {
+
+        Serial.println("[API] ERROR: HTTP header formatting failed.");
+        client.stop();
         return false;
     }
 
-    memcpy(body, multipart_header, header_length);
-
-    memcpy(
-        body + header_length,
-        jpeg_data,
-        jpeg_size
-    );
-
-    memcpy(
-        body + header_length + jpeg_size,
-        multipart_footer,
-        footer_length
-    );
-
     Serial.printf(
-        "[API] Uploading JPEG to classifier: %u bytes\n",
+        "[API] Streaming JPEG to classifier: %u bytes\n",
         static_cast<unsigned int>(jpeg_size)
     );
 
     uint32_t request_started_ms = millis();
 
-    int status_code = http.POST(body, total_size);
+    // Send HTTP headers.
+    bool sent_headers = write_all(
+        client,
+        reinterpret_cast<const uint8_t*>(request_headers),
+        static_cast<size_t>(request_length)
+    );
+
+    // Send multipart header.
+    bool sent_multipart_header = sent_headers && write_all(
+        client,
+        reinterpret_cast<const uint8_t*>(multipart_header),
+        static_cast<size_t>(header_length)
+    );
+
+    // Send the original JPEG buffer directly.
+    bool sent_image = sent_multipart_header && write_all(
+        client,
+        jpeg_data,
+        jpeg_size
+    );
+
+    // Finish the multipart request.
+    bool sent_footer = sent_image && write_all(
+        client,
+        reinterpret_cast<const uint8_t*>(multipart_footer),
+        static_cast<size_t>(footer_length)
+    );
+
+    uint32_t upload_elapsed_ms = millis() - request_started_ms;
+
+    if (!sent_footer) {
+        Serial.println("[API] ERROR: Failed while sending image.");
+        client.stop();
+        return false;
+    }
+
+    Serial.printf(
+        "[TIMING] JPEG upload completed: %lu ms\n",
+        static_cast<unsigned long>(upload_elapsed_ms)
+    );
+
+    // Read the HTTP response status.
+    String status_line = client.readStringUntil('\n');
+    status_line.trim();
+
+    int status_code = 0;
+
+    if (sscanf(
+            status_line.c_str(),
+            "HTTP/%*s %d",
+            &status_code
+        ) != 1) {
+
+        Serial.println("[API] ERROR: Invalid HTTP response status.");
+        Serial.println(status_line);
+        client.stop();
+        return false;
+    }
+
+    // Read response headers.
+    int content_length = -1;
+
+    while (client.connected() || client.available()) {
+        String line = client.readStringUntil('\n');
+        line.trim();
+
+        if (line.length() == 0) {
+            break;
+        }
+
+        if (line.startsWith("Content-Length:") ||
+            line.startsWith("content-length:")) {
+
+            content_length = line.substring(
+                line.indexOf(':') + 1
+            ).toInt();
+        }
+    }
+
+    // Read the response body.
+    String response;
+
+    if (content_length >= 0) {
+        response.reserve(content_length);
+
+        while (response.length() < content_length) {
+            if (!client.connected() && !client.available()) {
+                break;
+            }
+
+            while (client.available() &&
+                   response.length() < content_length) {
+
+                response += static_cast<char>(client.read());
+            }
+
+            delay(1);
+        }
+    } else {
+        response = client.readString();
+    }
 
     uint32_t request_elapsed_ms = millis() - request_started_ms;
 
-    free(body);
-
     Serial.printf(
-        "[TIMING] Full classification HTTP request: %lu ms\n",
+        "[TIMING] Total classification request: %lu ms\n",
         static_cast<unsigned long>(request_elapsed_ms)
     );
+
+    client.stop();
 
     bool success = false;
 
     if (status_code == HTTP_CODE_OK) {
-        String response = http.getString();
-
         Serial.println("[API] Classifier response:");
         Serial.println(response);
 
         success = parse_classifier_response(response, result);
 
-        // Use the full ESP32 HTTP request time for the displayed latency.
         if (success) {
             result.latency_ms =
                 static_cast<float>(request_elapsed_ms);
@@ -315,12 +432,8 @@ static bool classify_image(
             status_code
         );
 
-        if (status_code < 0) {
-            Serial.println(http.errorToString(status_code));
-        }
+        Serial.println(response);
     }
-
-    http.end();
 
     return success;
 }

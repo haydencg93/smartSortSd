@@ -82,7 +82,7 @@ bool initialize(CameraMode mode, uint8_t quality = 10) {
     if (mode == CameraMode::Preview) {
         config.pixel_format = PIXFORMAT_RGB565;
         config.frame_size = FRAMESIZE_HVGA;
-        config.jpeg_quality = 12;
+        config.jpeg_quality = 15;
     } else {
         config.pixel_format = PIXFORMAT_JPEG;
         config.frame_size = FRAMESIZE_SVGA;
@@ -228,7 +228,7 @@ bool capture_jpeg(
     Serial.println("[Camera] Capturing 800x600 JPEG...");
 
      // Allow automatic exposure and gain to stabilize.
-     for (int i = 0; i < 10; ++i) {
+     for (int i = 0; i < 5; ++i) {
          camera_fb_t* warmup = esp_camera_fb_get();
         
          if (warmup == nullptr) {
