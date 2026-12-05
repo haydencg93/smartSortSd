@@ -2,8 +2,6 @@
 #include "app/demo_flow.h"
 #include "ui/ui.h"
 #include "sensors/camera.h"
-#include "app/auto_scan.h"
-#include <vector>
 #if defined(ARDUINO)
 #include "sensors/proximity.h"
 #endif
@@ -47,17 +45,31 @@ static QueueHandle_t image_upload_result_queue = nullptr;
 static volatile bool classifier_busy = false;
 static volatile bool flow_active = false;
 static bool scanning = false;
-static smartsort::AutoScan scan_gate;
 
 static uint32_t flow_generation = 0;
 static uint32_t last_classifier_start_ms = 0;
 static bool classifier_started_once = false;
 static uint8_t countdown_remaining = 0;
-static bool scan_start_pending = false;
+static lv_timer_t* pending_flow_timer = nullptr;
 
 static bool classifier_cooldown_active() {
     return classifier_started_once &&
         millis() - last_classifier_start_ms < MIN_CLASSIFY_INTERVAL_MS;
+}
+
+static void after(uint32_t ms, lv_timer_cb_t fn) {
+    if (pending_flow_timer != nullptr) {
+        lv_timer_delete(pending_flow_timer);
+        pending_flow_timer = nullptr;
+    }
+
+    pending_flow_timer = lv_timer_create(fn, ms, nullptr);
+
+    if (pending_flow_timer != nullptr) {
+        lv_timer_set_repeat_count(pending_flow_timer, 1);
+    } else {
+        Serial.println("[Flow] ERROR: Could not create countdown timer.");
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -859,24 +871,27 @@ static void poll_classifier_result(lv_timer_t*) {
 }
 
 // ---------------------------------------------------------------------------
-// Scan flow: ONLY inference results may trigger capture. Never use a wall timer.
-// The detector adapter must call demo_flow_on_detections() from the LVGL thread
-// after each *completed*, fresh YOLO inference. No YOLO runtime is included here.
+// Scan flow: proximity trigger -> 3-second countdown -> camera capture
 // ---------------------------------------------------------------------------
-static void capture_detected_item() {
-    if (!flow_active || !scanning) return;
 
-    scanning = false;
-    Serial.println("[Scan] YOLO candidate confirmed; capturing JPEG");
+static void step_analyze(lv_timer_t* timer) {
+    if (pending_flow_timer == timer) {
+        pending_flow_timer = nullptr;
+    }
+
+    if (!flow_active) return;
+
+    Serial.println("[Camera] Capturing final image...");
 
     uint8_t* jpeg_data = nullptr;
     size_t jpeg_size = 0;
 
     if (!camera::capture_jpeg(&jpeg_data, jpeg_size)) {
-        Serial.println("[Camera] ERROR: JPEG capture failed");
-        flow_active = false;
-        scan_gate.capture_finished();
+        Serial.println("[Camera] ERROR: JPEG capture failed.");
+
         ui::show_manual_review();
+        flow_active = false;
+        scanning = false;
         return;
     }
 
@@ -886,34 +901,35 @@ static void capture_detected_item() {
     );
 
     ui::show_analyzing();
-    scan_gate.capture_finished();
+    scanning = false;
+
     start_classifier(jpeg_data, jpeg_size);
 }
 
-void demo_flow_on_detections(
-    const smartsort::Detection* detections,
-    size_t count,
-    uint32_t inference_completed_ms
-) {
-    if (!flow_active || !scanning || !camera::is_running()) return;
-    if (count && detections == nullptr) return;
-
-    std::vector<smartsort::Detection> batch;
-    if (detections && count) {
-        batch.assign(detections, detections + count);
+static void countdown_tick(lv_timer_t* timer) {
+    if (pending_flow_timer == timer) {
+        pending_flow_timer = nullptr;
     }
 
-    ui::show_detection_boxes(detections, count);
+    if (!flow_active) return;
 
-    if (scan_gate.update(batch, inference_completed_ms)) {
-        capture_detected_item();
+    if (countdown_remaining > 1) {
+        --countdown_remaining;
+        ui::show_countdown(countdown_remaining);
+
+        after(1000, countdown_tick);
+        return;
     }
+
+    countdown_remaining = 0;
+    ui::show_countdown(0);
+
+    step_analyze(nullptr);
 }
 
 void demo_flow_start_scan() {
     if (classifier_busy || scanning || flow_active) return;
 
-    // Do not begin another scan while the previous review image is uploading.
     if ((has_reviewed_result ||
          pending_review_save_request != nullptr) &&
         !image_upload_completed) {
@@ -921,7 +937,6 @@ void demo_flow_start_scan() {
         return;
     }
 
-    // Wait for the minimum interval between classifier requests.
     if (classifier_cooldown_active()) {
         Serial.println("[API] Waiting for classifier cooldown.");
         return;
@@ -931,36 +946,45 @@ void demo_flow_start_scan() {
     flow_active = true;
     scanning = true;
 
-    Serial.println("[Flow] Camera scanning; waiting for REAL YOLO detections (no timer capture)");
+    Serial.println("[Flow] Starting 3-second camera countdown.");
+
     ui::show_scan_prompt();
+
+    countdown_remaining = 3;
+    ui::show_countdown(countdown_remaining);
+
+    after(1000, countdown_tick);
 }
 
 void demo_flow_cancel() {
     flow_generation++;
     flow_active = false;
     scanning = false;
-    scan_gate.reset();
-    ui::clear_detection_boxes();
+    countdown_remaining = 0;
 
-    Serial.println("[Flow] Scan cancelled / distance zone exited");
+    if (pending_flow_timer != nullptr) {
+        lv_timer_delete(pending_flow_timer);
+        pending_flow_timer = nullptr;
+    }
+
+    Serial.println("[Flow] Scan cancelled.");
 }
 
 void demo_flow_update(bool camera_zone_active) {
-    // UI returns to Idle after result confirmation or an inactivity timeout.
-    // If a user is still within 12in, automatically resume preview; retained
-    // WaitForRemoval state prevents photographing the same object again.
-    if (camera_zone_active && !classifier_busy && !scanning && !flow_active &&
+    if (camera_zone_active &&
+        !classifier_busy &&
+        !scanning &&
+        !flow_active &&
         ui::is_idle_visible()) {
         demo_flow_start_scan();
     }
 }
 
 static void on_idle_tapped() {
-    // Desktop simulator supports tap-to-scan. On hardware, tapping welcome
-    // must NOT bypass the 12-inch proximity requirement.
 #if defined(ARDUINO)
     if (proximity::current_zone() != proximity::Zone::Camera) return;
 #endif
+
     demo_flow_start_scan();
 }
 
@@ -1369,6 +1393,5 @@ bool demo_flow_is_busy() {
     return flow_active ||
            classifier_busy ||
            has_reviewed_result ||
-           pending_review_save_request != nullptr ||
-           scan_start_pending;
+           pending_review_save_request != nullptr;
 }

@@ -1,6 +1,5 @@
 #include "ui/ui.h"
 #include "sensors/camera.h"
-#include "app/auto_scan.h"
 
 #include <Arduino.h>
 #include <esp_heap_caps.h>
@@ -79,10 +78,9 @@ struct State {
     // Live camera preview
     lv_obj_t* preview_image = nullptr;
     lv_obj_t* preview_status = nullptr;
-    static constexpr size_t MAX_DETECTION_BOXES = 12;
-    lv_obj_t* detection_boxes[MAX_DETECTION_BOXES] = {};
     lv_obj_t* countdown_badge = nullptr;
-    lv_obj_t* countdown_label = nullptr;    lv_timer_t* preview_timer = nullptr;
+    lv_obj_t* countdown_label = nullptr;    
+    lv_timer_t* preview_timer = nullptr;
 
     uint8_t* preview_buffer = nullptr;
     lv_image_dsc_t preview_dsc = {};
@@ -552,19 +550,6 @@ void build_scan() {                       // Screen 2
 
     lv_obj_align(S.preview_status, LV_ALIGN_CENTER, 0, 20);
 
-    // Overlay rectangles above preview, without class names or confidences.
-    for (size_t i = 0; i < State::MAX_DETECTION_BOXES; ++i) {
-        lv_obj_t* outline = lv_obj_create(S.scr_scan);
-        lv_obj_set_style_bg_opa(outline, LV_OPA_TRANSP, 0);
-        lv_obj_set_style_border_width(outline, 3, 0);
-        lv_obj_set_style_radius(outline, 0, 0);
-        lv_obj_set_style_pad_all(outline, 0, 0);
-        lv_obj_remove_flag(outline, LV_OBJ_FLAG_CLICKABLE);
-        lv_obj_remove_flag(outline, LV_OBJ_FLAG_SCROLLABLE);
-        lv_obj_add_flag(outline, LV_OBJ_FLAG_HIDDEN);
-        S.detection_boxes[i] = outline;
-    }
-
     // Countdown badge displayed over the camera preview.
     S.countdown_badge = lv_obj_create(S.scr_scan);
     lv_obj_set_size(S.countdown_badge, 132, 132);
@@ -909,7 +894,6 @@ void init(const Callbacks& cb) {
 
 void show_idle() {
     stop_preview();
-    clear_detection_boxes();
     cancel_timeout();
     go(S.scr_idle);
 }
@@ -918,35 +902,8 @@ bool is_idle_visible() {
     return lv_screen_active() == S.scr_idle;
 }
 
-void clear_detection_boxes() {
-    for (auto* box : S.detection_boxes) {
-        if (box) lv_obj_add_flag(box, LV_OBJ_FLAG_HIDDEN);
-    }
-}
-
-void show_detection_boxes(const smartsort::Detection* detections, size_t count) {
-    clear_detection_boxes();
-    if (!detections || !count || lv_screen_active() != S.scr_scan) return;
-    size_t shown = 0;
-    for (size_t i = 0; i < count && shown < State::MAX_DETECTION_BOXES; ++i) {
-        const auto& d = detections[i];
-        if (d.class_id < 0 || d.confidence < 0.55f ||
-            d.x1 < 0.0f || d.y1 < 0.0f || d.x2 > 1.0f || d.y2 > 1.0f ||
-            d.x2 <= d.x1 || d.y2 <= d.y1) continue;
-        auto* box = S.detection_boxes[shown++];
-        lv_obj_set_pos(box, 80 + static_cast<int32_t>(d.x1 * 320),
-                            64 + static_cast<int32_t>(d.y1 * 240));
-        lv_obj_set_size(box, static_cast<int32_t>((d.x2 - d.x1) * 320),
-                             static_cast<int32_t>((d.y2 - d.y1) * 240));
-        lv_obj_set_style_border_color(box,
-            lv_color_hex(d.class_id == 0 ? 0xEE3333 : 0x00CC66), 0);
-        lv_obj_remove_flag(box, LV_OBJ_FLAG_HIDDEN);
-    }
-}
-
 void show_scan_prompt() {
     cancel_timeout();
-    clear_detection_boxes();
     go(S.scr_scan);
     start_preview();
 }

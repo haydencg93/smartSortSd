@@ -100,6 +100,21 @@ void on_distance_zone_changed(proximity::Zone zone, float distance_inches) {
     Serial.printf("[App] Zone=%s distance=%.1fin\n",
                   proximity::zone_name(zone), distance_inches);
 
+    // Wi-Fi takes priority over every proximity zone.
+    if (WiFi.status() != WL_CONNECTED) {
+        board::backlight_on();
+        demo_flow_cancel();
+
+        if (!wifi_error_shown) {
+            ui::show_wifi_error();
+            wifi_error_shown = true;
+            Serial.println("[UI] Wi-Fi error screen displayed.");
+        }
+        return;
+    }
+
+    wifi_error_shown = false;
+
     if (zone == proximity::Zone::Standby) {
         if (demo_flow_is_busy()) {
             Serial.println("[Proximity] Standby transition ignored: transaction in progress.");
@@ -114,19 +129,6 @@ void on_distance_zone_changed(proximity::Zone zone, float distance_inches) {
     }
 
     board::backlight_on();
-
-    if (WiFi.status() != WL_CONNECTED) {
-        demo_flow_cancel();
-
-        if (!wifi_error_shown) {
-            ui::show_wifi_error();
-            wifi_error_shown = true;
-            Serial.println("[UI] Wi-Fi error screen displayed.");
-        }
-        return;
-    }
-
-    wifi_error_shown = false;
 
     if (zone == proximity::Zone::Welcome) {
         if (demo_flow_is_busy()) {
@@ -160,7 +162,10 @@ void setup() {
     proximity::begin(on_distance_zone_changed);
 
     if (!wifi_connected) {
-        Serial.println("[WiFi] Offline; error screen will appear when a user approaches.");
+        on_distance_zone_changed(
+            proximity::current_zone(),
+            proximity::latest_distance_inches()
+        );
     }
 
     Serial.println("Smart Sort UI ready.");
@@ -175,12 +180,10 @@ void loop() {
     if (wifi_up != previous_wifi_up) {
         previous_wifi_up = wifi_up;
 
-        if (proximity::current_zone() != proximity::Zone::Standby) {
-            on_distance_zone_changed(
-                proximity::current_zone(),
-                proximity::latest_distance_inches()
-            );
-        }
+        on_distance_zone_changed(
+            proximity::current_zone(),
+            proximity::latest_distance_inches()
+        );
     }
 
     demo_flow_update(

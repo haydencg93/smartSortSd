@@ -4,8 +4,6 @@
 #include <stdint.h>
 #include <stddef.h>
 
-namespace smartsort { struct Detection; }
-
 namespace ui {
 
 constexpr int32_t W = 480;
@@ -42,8 +40,6 @@ void init(const Callbacks& cb);
 
 void show_idle();
 void show_scan_prompt();
-void show_detection_boxes(const smartsort::Detection* detections, size_t count);
-void clear_detection_boxes();
 bool is_idle_visible();
 void show_countdown(uint8_t seconds_remaining);
 bool capture_scan_image();
