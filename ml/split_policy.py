@@ -1,8 +1,8 @@
 """Source-photo-safe train/validation/test allocation for Smart Sort.
 
-Each of the seven evaluated internal categories receives its own approximately
+Each of the eight evaluated internal categories receives its own approximately
 20% test sample. This is a per-category proportion, not 20% of the entire
-combined dataset. The six partner-facing categories aggregate related model
+combined dataset. The seven partner-facing categories aggregate related model
 outputs for reporting. Supporting material classes remain in train/validation.
 """
 from __future__ import annotations
@@ -14,13 +14,15 @@ from typing import Mapping
 
 TEST_FRACTION_PER_CLASS = 0.20
 TEST_LABELS = frozenset({
-    "battery", "cardboard", "electronics", "glass", "paper",
+    "aluminum_can", "battery", "cardboard", "electronics", "glass", "paper",
     "plastic_container", "trash",
 })
 REPORTING_LABELS = (
-    "cardboard", "electronics", "glass", "paper", "trash", "plastic_container"
+    "cardboard", "electronics", "glass", "paper", "trash", "plastic_container",
+    "aluminum_can",
 )
 DISPLAY_MAP = {
+    "aluminum_can": "aluminum_can",
     "battery": "electronics",
     "electronics": "electronics",
     "cardboard": "cardboard",
@@ -278,6 +280,7 @@ def allocate_splits(
         "Paper": int(test_counts["paper"]),
         "Trash": int(test_counts["trash"]),
         "Plastic Container": int(test_counts["plastic_container"]),
+        "Aluminum Can": int(test_counts["aluminum_can"]),
     }
     summary = {
         "split_policy": "per-evaluated-class 60/20/20; supporting classes 80/20 train/validation",

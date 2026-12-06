@@ -10,7 +10,7 @@
     "plastic_container",
     "trash"
   ],
-  "dataset_manifest": "/kaggle/input/datasets/haydengamble/smartsort-day1-focus-20261129/source_manifest.json",
-  "init_checkpoint": "/kaggle/input/datasets/haydengamble/smartsort-day1-focus-20261129/initial_checkpoint/smartsort_init.pth",
+  "dataset_manifest": "/kaggle/input/datasets/haydengamble/smartsort-initial-model-source-20261129/source_manifest.json",
+  "init_checkpoint": "/kaggle/input/datasets/haydengamble/smartsort-initial-model-source-20261129/initial_checkpoint/smartsort_init.pth",
   "plastic_bags_merged_into_trash": false
 }

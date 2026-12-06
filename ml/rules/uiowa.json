@@ -41,6 +41,13 @@
           "source_url": "https://sustainability.uiowa.edu/sites/sustainability.uiowa.edu/files/2025-02/recycle-poster-8.5x11-original-pics.pdf",
           "requires_clean_dry_empty": true
         },
+        "aluminum_can": {
+          "disposal": "recycling",
+          "display_name": "Aluminum beverage can",
+          "instructions": "Recycle clean, dry, empty aluminum beverage cans. A photo cannot confirm that a can is empty or clean.",
+          "source_url": "https://sustainability.uiowa.edu/sites/sustainability.uiowa.edu/files/2025-02/recycle-poster-8.5x11-original-pics.pdf",
+          "requires_clean_dry_empty": true
+        },
         "metal_can": {
           "disposal": "recycling",
           "display_name": "Metal container",

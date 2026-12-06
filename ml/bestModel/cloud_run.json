@@ -1,0 +1,215 @@
+{
+  "completed_at_utc": "2026-12-04T10:55:01.208751+00:00",
+  "source_commit": "56cb0ba3e30d6aef9ed234253454634207163acd",
+  "dataset_ref": "haydengamble/smartsort-prepared",
+  "mode": "prepared",
+  "architectures_compared": [
+    "mobilenet_v2",
+    "mobilenet_v3_large",
+    "efficientnet_b0",
+    "efficientnet_b2",
+    "regnet_x_400mf",
+    "resnet50"
+  ],
+  "selected_architecture": "efficientnet_b2",
+  "min_epochs": 25,
+  "max_epochs": 50,
+  "completed_epochs_selected_model": 50,
+  "best_epoch": 27,
+  "batch_size": 32,
+  "fine_tune": false,
+  "initial_checkpoint_sha256": null,
+  "model_sha256": "773c0a2e0274745a4ee8fbe17352f3726733481ff55aae5ae438104c4968af4d",
+  "test_metrics_sha256": "0ead8fe154b12bd1c5070390bffca0190dd2e644e4cdb9addeb520c57080a097",
+  "epoch_metrics_sha256": "5f5b4c8aebd63aab8c66f1c6fd54a5c295a08eeab23daaec8029e716df02522b",
+  "epoch_image_metrics_sha256": "ffec7d571c4558804f5638b5f00476a9b0794dba1d258147b1098679b8bd646c",
+  "class_epoch_metrics_sha256": "5ed18cb37cbcbed94df39adfffe0f33c6fcdcb79b4ec8feadfeb2111307af44f",
+  "test_accuracy": 0.8914209115281502,
+  "test_macro_f1": 0.8977672261976867,
+  "cpu_batch1_latency_ms": 89.36010086666404,
+  "split_summary": {
+    "split_policy": "per-evaluated-class 60/20/20; supporting classes 80/20 train/validation",
+    "requested_per_class_fractions": {
+      "evaluated_classes": {
+        "train": 0.6,
+        "val": 0.2,
+        "test": 0.2
+      },
+      "supporting_classes": {
+        "train": 0.8,
+        "val": 0.2,
+        "test": 0.0
+      }
+    },
+    "actual_split_fractions": {
+      "train": 0.5999106344950849,
+      "val": 0.2000893655049151,
+      "test": 0.2
+    },
+    "test_target_counts": {
+      "battery": 31,
+      "cardboard": 175,
+      "electronics": 335,
+      "glass": 356,
+      "paper": 405,
+      "plastic_container": 268,
+      "trash": 668
+    },
+    "test_actual_counts": {
+      "battery": 31,
+      "cardboard": 175,
+      "electronics": 335,
+      "glass": 356,
+      "paper": 405,
+      "plastic_container": 268,
+      "trash": 668
+    },
+    "split_counts": {
+      "train": {
+        "cardboard": 525,
+        "glass": 1069,
+        "paper": 1215,
+        "trash": 2005,
+        "plastic_container": 803,
+        "battery": 91,
+        "electronics": 1005
+      },
+      "val": {
+        "cardboard": 175,
+        "glass": 356,
+        "paper": 405,
+        "trash": 669,
+        "plastic_container": 268,
+        "electronics": 335,
+        "battery": 31
+      },
+      "test": {
+        "cardboard": 175,
+        "glass": 356,
+        "paper": 405,
+        "trash": 668,
+        "plastic_container": 268,
+        "battery": 31,
+        "electronics": 335
+      }
+    },
+    "per_class_split_counts": {
+      "battery": {
+        "train": 91,
+        "val": 31,
+        "test": 31,
+        "total": 153,
+        "actual_fractions": {
+          "train": 0.5947712418300654,
+          "val": 0.20261437908496732,
+          "test": 0.20261437908496732
+        }
+      },
+      "cardboard": {
+        "train": 525,
+        "val": 175,
+        "test": 175,
+        "total": 875,
+        "actual_fractions": {
+          "train": 0.6,
+          "val": 0.2,
+          "test": 0.2
+        }
+      },
+      "electronics": {
+        "train": 1005,
+        "val": 335,
+        "test": 335,
+        "total": 1675,
+        "actual_fractions": {
+          "train": 0.6,
+          "val": 0.2,
+          "test": 0.2
+        }
+      },
+      "glass": {
+        "train": 1069,
+        "val": 356,
+        "test": 356,
+        "total": 1781,
+        "actual_fractions": {
+          "train": 0.6002245929253228,
+          "val": 0.19988770353733856,
+          "test": 0.19988770353733856
+        }
+      },
+      "paper": {
+        "train": 1215,
+        "val": 405,
+        "test": 405,
+        "total": 2025,
+        "actual_fractions": {
+          "train": 0.6,
+          "val": 0.2,
+          "test": 0.2
+        }
+      },
+      "plastic_container": {
+        "train": 803,
+        "val": 268,
+        "test": 268,
+        "total": 1339,
+        "actual_fractions": {
+          "train": 0.5997012696041822,
+          "val": 0.20014936519790888,
+          "test": 0.20014936519790888
+        }
+      },
+      "trash": {
+        "train": 2005,
+        "val": 669,
+        "test": 668,
+        "total": 3342,
+        "actual_fractions": {
+          "train": 0.5999401555954518,
+          "val": 0.2001795332136445,
+          "test": 0.19988031119090366
+        }
+      }
+    },
+    "test_reporting_categories": [
+      "cardboard",
+      "electronics",
+      "glass",
+      "paper",
+      "trash",
+      "plastic_container"
+    ],
+    "test_reporting_actual_counts": {
+      "Cardboard": 175,
+      "Electronics": 366,
+      "Glass": 356,
+      "Paper": 405,
+      "Trash": 668,
+      "Plastic Container": 268
+    },
+    "test_fraction_per_evaluated_class": 0.2,
+    "test_unallocated_supporting_classes": [],
+    "group_leakage_prevented": true,
+    "origin_group_counts": {
+      "train": 5396,
+      "val": 2239,
+      "test": 2238
+    }
+  },
+  "source_hashes": {
+    "setup_data.py": "4094eff0b1466b811aa9099c337f5e4731bbb717d7dffa6b83c252fb643c5359",
+    "split_policy.py": "f4869419a4e5ee8643cd164b668d3af098d58b52e6f805c5ff25e0d4919ff5e1",
+    "model_utils.py": "b233ec939ac2fbab921246ead25bceee4f4c48227889c6706b34db5cb7cb70de",
+    "train_data.py": "5ff504c4722533e4d6c70a449f5f9730193299b21f456d11ce397ee702261191",
+    "benchmark_architectures.py": "9f1264a37c0532a5e7f2ba28fdedd70c13dcbf7f50011bd5b995636b35205283",
+    "evaluate_test.py": "a476cff3a3c1b99e579ff677649db915f49404b607cb389afed6c32abce04b1d",
+    "generate_training_report.py": "c856b28ac97af3acbdf6e381078665522a7f267ffdc7bfc5cc3ad22fb6e691f2",
+    "export_metrics_workbook.py": "3eea5c73e94bd98f16dff616af9c635d1ee1a0769d30455b8c1ed5d52fb2d67c"
+  },
+  "training_source_sha256": "5ff504c4722533e4d6c70a449f5f9730193299b21f456d11ce397ee702261191",
+  "setup_source_sha256": "4094eff0b1466b811aa9099c337f5e4731bbb717d7dffa6b83c252fb643c5359",
+  "model_utils_source_sha256": "b233ec939ac2fbab921246ead25bceee4f4c48227889c6706b34db5cb7cb70de",
+  "split_policy_source_sha256": "f4869419a4e5ee8643cd164b668d3af098d58b52e6f805c5ff25e0d4919ff5e1",
+  "runner_source_sha256": "8c417f57b6976777ba388f7011c6673f04a6b030aa044d8034236d1eaaf3bf55"
+}

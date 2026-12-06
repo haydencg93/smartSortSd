@@ -1,3 +1,6 @@
+import json
+from pathlib import Path
+
 from setup_data import CLASSES, normalize_label, tags_to_material
 
 
@@ -9,8 +12,23 @@ def test_supported_taxonomy_has_unique_labels_and_no_unmapped_class_leakage():
     assert normalize_label("carton") is None
     assert normalize_label("tetrapak") is None
     assert normalize_label("metal can") == "metal_can"
+    assert normalize_label("aluminum can") == "aluminum_can"
+    assert normalize_label("aluminium beverage can") == "aluminum_can"
+    assert normalize_label("pop can") == "aluminum_can"
+    assert normalize_label("beverage can") == "metal_can"
+    assert normalize_label("aluminum") is None
     assert normalize_label("rubber") == "rubber"
     assert normalize_label("unrecognized material") is None
+
+
+def test_uiowa_aluminum_can_rule_is_separate_and_requires_clean_empty_items():
+    rules_path = Path(__file__).resolve().parents[1] / "rules" / "uiowa.json"
+    rules = json.loads(rules_path.read_text(encoding="utf-8"))
+    rule = rules["locations"]["uiowa"]["rules"]["aluminum_can"]
+
+    assert rule["disposal"] == "recycling"
+    assert rule["requires_clean_dry_empty"] is True
+    assert "cannot confirm" in rule["instructions"].lower()
 
 
 def test_legacy_flexible_item_folder_names_normalize_to_trash():
@@ -131,6 +149,8 @@ def test_generic_supervisely_litter_title_does_not_override_material_tags(tmp_pa
     add_annotation("plastic-bottle", "bottle", "plastic")
     add_annotation("plastic-bag", "bag", "plastic")
     add_annotation("ambiguous-plastic", "other", "plastic")
+    add_annotation("aluminum-can", "can", "aluminum")
+    add_annotation("aluminium-can", "can", "aluminium")
 
     counters = Counter()
     rows = supervisely_records(root, counters)
@@ -138,5 +158,7 @@ def test_generic_supervisely_litter_title_does_not_override_material_tags(tmp_pa
     assert labels == {
         "plastic-bottle.jpg.json": "plastic_container",
         "plastic-bag.jpg.json": "trash",
+        "aluminum-can.jpg.json": "aluminum_can",
+        "aluminium-can.jpg.json": "aluminum_can",
     }
     assert normalize_label("litter") is None

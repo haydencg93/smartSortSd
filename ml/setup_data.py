@@ -33,10 +33,10 @@ from pathlib import Path
 from PIL import Image, ImageOps, ImageChops, ImageStat
 
 # Active Smart Sort item classes. Cartons are intentionally excluded from
-# this project's current classification scope; metal cans and rubber remain
-# supported only when enough independent examples are available.
+# this project's current classification scope; metal cans, aluminum cans, and
+# rubber remain supported only when enough independent examples are available.
 CLASSES = ('battery', 'cardboard', 'electronics', 'glass',
-           'metal_can', 'paper', 'plastic_container', 'rubber', 'trash')
+           'aluminum_can', 'metal_can', 'paper', 'plastic_container', 'rubber', 'trash')
 EXTENSIONS = {'.png', '.jpg', '.jpeg', '.jfif', '.webp', '.bmp', '.tif', '.tiff', '.gif'}
 HITL_URL = 'https://humansintheloop.org/resources/datasets/recycling-dataset/'
 # Attribution is stored directly in source_manifest.json/sources.json; no new
@@ -73,8 +73,10 @@ MATERIAL_MAP = {
     'crumbled paper':'paper',
     'glass':'glass', 'glass bottle':'glass', 'brown glass':'glass',
     'green glass':'glass', 'white glass':'glass',
-    'metal can':'metal_can', 'aluminum can':'metal_can',
-    'aluminium can':'metal_can', 'steel can':'metal_can', 'tin can':'metal_can',
+    'aluminum can':'aluminum_can', 'aluminium can':'aluminum_can',
+    'aluminum beverage can':'aluminum_can', 'aluminium beverage can':'aluminum_can',
+    'soda can':'aluminum_can', 'pop can':'aluminum_can',
+    'metal can':'metal_can', 'steel can':'metal_can', 'tin can':'metal_can',
     'food can':'metal_can', 'beverage can':'metal_can',
     'plastic container':'plastic_container', 'plastic bottle':'plastic_container',
     'plastic cup':'plastic_container',
@@ -114,6 +116,8 @@ def normalize_label(value):
 # narrow: generic plastic is never treated as a rigid container without an
 # accompanying, recognized object annotation.
 OBJECT_MATERIAL_MAP = {
+    ('aluminum', 'can'): 'aluminum_can',
+    ('aluminium', 'can'): 'aluminum_can',
     ('plastic', 'bottle'): 'plastic_container',
     ('plastic', 'largebottle'): 'plastic_container',
     ('plastic', 'container'): 'plastic_container',
@@ -1374,7 +1378,7 @@ def prepare(raw_data=Path('raw_data'), add=None, license_name=None,
             'split_summary': split_summary,
             'split_counts': split_summary['split_counts'],
             'testing_policy': {
-                'scope': 'six partner-facing reporting categories',
+                'scope': 'seven partner-facing reporting categories',
                 'fraction': 'approximately 20% of each evaluated internal class',
                 'internal_test_targets': split_summary['test_target_counts'],
                 'internal_test_actual': split_summary['test_actual_counts'],

@@ -32,10 +32,13 @@ def test_each_evaluated_internal_class_gets_approximately_twenty_percent_test():
     counts = Counter({label: 100 for label in TEST_LABELS})
     assert TEST_FRACTION_PER_CLASS == pytest.approx(0.20)
     assert per_class_test_targets(counts) == {label: 20 for label in sorted(TEST_LABELS)}
+    assert "aluminum_can" in TEST_LABELS
+    assert "aluminum_can" in REPORTING_LABELS
+    assert DISPLAY_MAP["aluminum_can"] == "aluminum_can"
     assert DISPLAY_MAP["battery"] == "electronics"
     assert DISPLAY_MAP["electronics"] == "electronics"
     assert DISPLAY_MAP["trash"] == "trash"
-    assert len(REPORTING_LABELS) == 6
+    assert len(REPORTING_LABELS) == 7
 
 
 def test_split_is_group_safe_and_hits_each_internal_class_target():
@@ -47,6 +50,7 @@ def test_split_is_group_safe_and_hits_each_internal_class_target():
     assert summary["group_leakage_prevented"] is True
     assert summary["test_target_counts"] == {label: 20 for label in sorted(TEST_LABELS)}
     assert summary["test_actual_counts"] == summary["test_target_counts"]
+    assert summary["test_reporting_actual_counts"]["Aluminum Can"] == 20
 
     for label in TEST_LABELS:
         fractions = summary["per_class_split_counts"][label]["actual_fractions"]

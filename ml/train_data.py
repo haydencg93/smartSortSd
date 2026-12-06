@@ -32,10 +32,11 @@ DISPLAY_MAP = {
     "trash": "Trash",
     "cardboard": "Cardboard", "glass": "Glass", "paper": "Paper",
     "plastic_container": "Plastic Container",
+    "aluminum_can": "Aluminum Can",
     "metal_can": "Other materials", "rubber": "Other materials",
 }
 REPORTING_CLASSES = ["Cardboard", "Electronics", "Glass", "Paper", "Trash",
-                     "Plastic Container", "Other materials"]
+                     "Plastic Container", "Aluminum Can", "Other materials"]
 
 
 class DatasetWithPath(Dataset):
@@ -92,7 +93,7 @@ def load_imagefolder(root: Path, transform, classes: list[str], *, required: boo
 def evaluate_epoch(model, folder, loader, classes, device, architecture, epoch, split):
     """Evaluate one deterministic view per original photo and score display outputs.
 
-    Output probabilities are summed into the six agreed reporting labels
+    Output probabilities are summed into the agreed reporting labels
     (battery and general electronics combine as Electronics). The internal
     argmax is retained only for diagnostic metrics and class-level loss.
     """

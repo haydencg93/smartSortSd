@@ -198,7 +198,7 @@ def validate(args):
 
     # Per-class epoch history is aggregated to the partner-facing categories only.
     allowed_epoch_categories = {'Cardboard', 'Electronics', 'Glass', 'Paper', 'Trash',
-                                'Plastic Container', 'Other materials'}
+                                'Plastic Container', 'Aluminum Can', 'Other materials'}
     with paths['class_epoch_metrics'].open(newline='', encoding='utf-8-sig') as stream:
         class_epoch_rows = list(csv.DictReader(stream))
     if not class_epoch_rows:
@@ -215,9 +215,10 @@ def validate(args):
                 raise SystemExit(f'Invalid {field} in per-class epoch log')
 
     # Confirm final independent test metrics, predictions, category quotas and split ratios.
-    expected_test_categories = ['Cardboard', 'Electronics', 'Glass', 'Paper', 'Trash', 'Plastic Container']
+    expected_test_categories = ['Cardboard', 'Electronics', 'Glass', 'Paper', 'Trash',
+                                'Plastic Container', 'Aluminum Can']
     if test_metrics.get('categories') != expected_test_categories:
-        raise SystemExit('Test metrics do not match the six agreed reporting categories')
+        raise SystemExit('Test metrics do not match the seven agreed reporting categories')
     if not isinstance(test_metrics.get('test_image_count'), int) or test_metrics['test_image_count'] < 1:
         raise SystemExit('Test metrics contain no independent test images')
     for key in ('accuracy', 'precision_macro', 'recall_macro', 'f1_macro',
@@ -257,7 +258,7 @@ def validate(args):
     split_summary = split_manifest.get('split_summary', {})
     internal_test = split_summary.get('test_actual_counts', {})
     internal_targets = split_summary.get('test_target_counts', {})
-    evaluated_labels = {'cardboard', 'electronics', 'battery', 'glass', 'paper',
+    evaluated_labels = {'aluminum_can', 'cardboard', 'electronics', 'battery', 'glass', 'paper',
                         'trash', 'plastic_container'}
     if set(internal_targets) != evaluated_labels or set(internal_test) != evaluated_labels:
         raise SystemExit('Per-category test targets do not match the agreed evaluated classes')
@@ -281,6 +282,7 @@ def validate(args):
         'Paper': int(internal_test.get('paper', 0)),
         'Trash': int(internal_test.get('trash', 0)),
         'Plastic Container': int(internal_test.get('plastic_container', 0)),
+        'Aluminum Can': int(internal_test.get('aluminum_can', 0)),
     }
     if observed != expected_actual:
         raise SystemExit(f'Test reporting-category counts disagree with split manifest: {observed} vs {expected_actual}')

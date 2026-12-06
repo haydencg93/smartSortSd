@@ -14,9 +14,12 @@ def test_trash_is_the_single_display_target_for_normalized_waste_inputs():
     assert TEST_DISPLAY_MAP["trash"] == "Trash"
 
 
-def test_reports_expose_six_agreed_categories_and_no_carton_category():
+def test_reports_keep_aluminum_cans_separate_and_no_carton_category():
     assert REPORT_LABELS == [
-        "Cardboard", "Electronics", "Glass", "Paper", "Trash", "Plastic Container"
+        "Cardboard", "Electronics", "Glass", "Paper", "Trash", "Plastic Container",
+        "Aluminum Can",
     ]
+    assert DISPLAY_MAP["aluminum_can"] == "Aluminum Can"
+    assert TEST_DISPLAY_MAP["aluminum_can"] == "Aluminum Can"
     assert REPORTING_CLASSES == REPORT_LABELS + ["Other materials"]
     assert "carton" not in DISPLAY_MAP

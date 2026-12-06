@@ -15,7 +15,8 @@ from pathlib import Path
 
 from PIL import Image, ImageOps
 
-CATEGORIES = ["Cardboard", "Electronics", "Glass", "Paper", "Trash", "Plastic Container", "Other materials"]
+CATEGORIES = ["Cardboard", "Electronics", "Glass", "Paper", "Trash",
+              "Plastic Container", "Aluminum Can", "Other materials"]
 
 
 def read_csv(path: Path) -> list[dict]:

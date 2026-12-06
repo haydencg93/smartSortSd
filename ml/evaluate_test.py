@@ -1,6 +1,6 @@
 """Evaluate the validation-selected Smart Sort checkpoint on the sealed test split.
 
-The reporting view has six partner-facing categories. Battery and general
+The reporting view has seven partner-facing categories. Battery and general
 electronics outputs are aggregated as Electronics. The reporting CSV and HTML
 never expose internal class names.
 """
@@ -19,11 +19,12 @@ from torchvision import datasets, transforms
 
 from model_utils import build_model
 
-REPORT_LABELS = ["Cardboard", "Electronics", "Glass", "Paper", "Trash", "Plastic Container"]
+REPORT_LABELS = ["Cardboard", "Electronics", "Glass", "Paper", "Trash",
+                 "Plastic Container", "Aluminum Can"]
 DISPLAY_MAP = {
     "cardboard": "Cardboard", "electronics": "Electronics", "battery": "Electronics",
     "glass": "Glass", "paper": "Paper", "trash": "Trash",
-    "plastic_container": "Plastic Container",
+    "plastic_container": "Plastic Container", "aluminum_can": "Aluminum Can",
 }
 
 
@@ -215,9 +216,9 @@ def main():
         },
         "per_category": per_class,
         "metric_definitions": {
-            "auc_roc": "Macro one-vs-rest ROC AUC across the six reporting categories",
+            "auc_roc": "Macro one-vs-rest ROC AUC across the seven reporting categories",
             "map": "Macro mean average precision from one-vs-rest image-classification scores; not object-detection mAP@IoU",
-            "other_model_output": "A prediction from an internal class outside the six-category focused test scope; scored as incorrect",
+            "other_model_output": "A prediction from an internal class outside the seven-category focused test scope; scored as incorrect",
         },
     }
     args.output_dir.mkdir(parents=True, exist_ok=True)

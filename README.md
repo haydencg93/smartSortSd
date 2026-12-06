@@ -285,3 +285,25 @@ Potential future improvements include:
 The Smart Recycling Assistant combines **AI, computer vision, proximity sensing, barcode identification, and location-aware recycling information** to address the problem of incorrect waste disposal.
 
 By combining accurate classification with understandable explanations, the system is intended to do more than simply identify waste. It aims to **educate users, protect privacy, reduce recycling contamination, and encourage more sustainable waste-management practices** while remaining affordable enough to develop as a prototype.
+
+---
+
+# ML Dataset Recovery and Backup
+
+The prepared training dataset is hosted privately on Kaggle. Teammates need Kaggle access to `haydengamble/smartsort-prepared` and an authenticated Kaggle CLI installation.
+
+From the repository root in PowerShell, download and validate the prepared dataset with:
+
+```powershell
+python .\ml\download_kaggle_prepared.py
+```
+
+The script writes to the ignored `ml/kaggle_prepared/` directory, verifies the train/validation/test folders and aluminum-can class, and generates `source_index.csv` so samples can be filtered by source without changing the training folder layout. To choose another destination, pass `--destination`.
+
+Before removing local archives or benchmark assets, copy and hash-verify the available ML data to a mounted external drive:
+
+```powershell
+python .\ml\backup_ml_datasets.py --destination E:\SmartSortBackup
+```
+
+The backup script creates the destination folder if needed, records missing optional paths in `backup_manifest.json`, and never moves or deletes the originals. Confirm the printed file count and backup manifest before cleanup. The prepared Kaggle dataset contains prepared images and provenance, not every original source archive.

@@ -13,7 +13,8 @@ from pathlib import Path
 
 import xlsxwriter
 
-REPORT_LABELS = ["Cardboard", "Electronics", "Glass", "Paper", "Trash", "Plastic Container"]
+REPORT_LABELS = ["Cardboard", "Electronics", "Glass", "Paper", "Trash",
+                 "Plastic Container", "Aluminum Can"]
 
 def read_csv(path: Path):
     if not path.is_file(): return []

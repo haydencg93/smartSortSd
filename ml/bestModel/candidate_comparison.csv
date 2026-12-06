@@ -1,0 +1,3 @@
+architecture,best_epoch,completed_epochs,validation_macro_f1,validation_accuracy,cpu_batch1_latency_ms,parameter_count,selected
+efficientnet_b2,27,50,0.905136518804479,0.8963823135328272,89.36010086666404,7710857,1
+resnet50,24,34,0.896725584584789,0.8905761500669942,112.1353039000193,23522375,0
