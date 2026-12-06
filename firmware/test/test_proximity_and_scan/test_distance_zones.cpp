@@ -1,8 +1,6 @@
 #include "sensors/distance_zones.h"
-#include "app/auto_scan.h"
 #include <cassert>
 #include <cstdio>
-#include <vector>
 
 int main() {
     using namespace proximity;
@@ -34,26 +32,4 @@ int main() {
     assert(!z.update(-1.0f, 5100));
     assert(z.update(-1.0f, 5500));
     assert(z.zone() == Zone::Standby);
-
-    using namespace smartsort;
-    AutoScan scan;
-    const Detection person{0, 0.99f, .3f, .2f, .6f, .9f};
-    const Detection bottle{39, 0.85f, .3f, .2f, .6f, .9f};
-    assert(!scan.update({}, 0));
-    assert(!scan.update({person}, 100));
-    assert(!scan.update({bottle}, 200));
-    assert(!scan.update({bottle, person}, 450));
-    assert(!scan.update({}, 600)); // dropped item resets the confirmation
-    assert(!scan.update({bottle}, 700));
-    const Detection misnamed{41, 0.80f, .3f, .2f, .6f, .9f};
-    assert(!scan.update({misnamed}, 1199)); // class changes; same physical item
-    assert(scan.update({bottle}, 1200));
-    assert(!scan.update({bottle}, 1700));
-    scan.capture_finished();
-    assert(!scan.update({bottle}, 2000));
-    assert(!scan.update({}, 2100));
-    assert(!scan.update({}, 3100));
-    assert(!scan.update({bottle}, 3300)); // new confirmation, not immediate capture
-    puts("PASS: 24/12in proximity zones and real-detection 500ms scan gate");
-    return 0;
 }

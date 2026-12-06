@@ -38,7 +38,7 @@ ml/tests/heldout_neoavara/*.csv
 # Generated benchmark preview dashboard
 ml/tests/SmartSort_100_Image_Benchmark/SmartSort_100_Image_Report.html
 
-# firmware
+# Firmware
 firmware/.pio
 firmware/.vscode/.browse.c_cpp.db*
 firmware/.vscode/c_cpp_properties.json

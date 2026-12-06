@@ -9,6 +9,7 @@ Endpoints
 GET  /health     Quick "is the server up?" check.
 POST /api/scan   JSON from the barcode scanner after it has looked the item up.
 POST /api/image  Raw JPEG bytes from the camera. Saved to Supabase Storage.
+POST /api/transactions/finalize  Saves a completed camera classification review.
 
 Run from the project root (smartSortSd/):
     uvicorn server.server:app --host 0.0.0.0 --port 8000
@@ -69,6 +70,48 @@ class Scan(BaseModel):
             return value  # an empty barcode is rejected by min_length
         return value or None
 
+class FinalizedReview(BaseModel):
+    """A camera classification after the user finishes reviewing it."""
+
+    original_category: Literal["recycling", "trash"]
+    category: Literal["recycling", "trash"]
+    confidence: float | None = Field(default=None, ge=0, le=1)
+    latency_ms: float = Field(ge=0)
+    feedback_provided: bool = False
+    feedback_reason: str | None = Field(default=None, max_length=1000)
+    image_path: str | None = None
+    material: str | None = None
+    changed_material: Literal[
+        "cardboard",
+        "glass",
+        "metal",
+        "paper",
+        "plastic",
+        "rubber",
+        "textile",
+        "trash",
+    ] | None = None
+
+    @field_validator("original_category", "category", mode="before")
+    @classmethod
+    def clean_category(cls, value):
+        if isinstance(value, str):
+            return value.strip().lower()
+        return value
+
+    @field_validator("feedback_reason", mode="before")
+    @classmethod
+    def clean_feedback_reason(cls, value):
+        if isinstance(value, str):
+            return value.strip() or None
+        return value
+
+    @field_validator("changed_material", mode="before")
+    @classmethod
+    def clean_changed_material(cls, value):
+        if isinstance(value, str):
+            return value.strip().lower() or None
+        return value
 
 def error(status: int, message: str) -> JSONResponse:
     """Every error from this server looks like {"error": "message"}."""
@@ -102,6 +145,55 @@ def receive_scan(scan: Scan, repo=Depends(get_repo)):
 
     return {"accepted": True, "status": status,
             "transaction_id": transaction_id, "bin_direction": direction}
+
+
+@app.post("/api/transactions/finalize", status_code=201)
+def finalize_transaction(
+    review: FinalizedReview,
+    repo=Depends(get_repo),
+):
+    """Save a camera transaction after the user completes their review."""
+
+    # Determine the final sorting direction from the reviewed category.
+    direction = BIN_DIRECTION.get(review.category)
+
+    # A correction or feedback reason counts as feedback.
+    feedback_provided = (
+        review.feedback_provided
+        or review.category != review.original_category
+        or review.feedback_reason is not None
+        or review.changed_material is not None
+    )
+
+    try:
+        transaction = repo.save_camera_transaction(
+            original_category=review.original_category,
+            category=review.category,
+            confidence=review.confidence,
+            latency_ms=review.latency_ms,
+            feedback_provided=feedback_provided,
+            feedback_reason=review.feedback_reason,
+            image_path=review.image_path,
+            bin_direction=direction,
+            material=review.material,
+            changed_material=review.changed_material,
+            status="success",
+        )
+    except Exception:
+        log.exception("Camera transaction save failed")
+        return error(503, "database unavailable")
+
+    if not transaction:
+        return error(503, "transaction could not be saved")
+
+    return {
+        "accepted": True,
+        "transaction_id": transaction["id"],
+        "original_category": review.original_category,
+        "category": review.category,
+        "feedback_provided": feedback_provided,
+        "bin_direction": direction,
+    }
 
 
 @app.post("/api/image", status_code=201)

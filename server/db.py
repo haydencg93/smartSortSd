@@ -12,6 +12,9 @@ from pathlib import Path
 from dotenv import load_dotenv
 from supabase import Client, create_client
 
+from io import BytesIO
+from PIL import Image, ImageEnhance
+
 ROOT = Path(__file__).resolve().parents[1]
 load_dotenv(ROOT / ".env")
 
@@ -55,21 +58,62 @@ class SupabaseRepo:
         return result.data
 
     def save_image(self, data: bytes) -> str:
-        """Upload a JPEG to storage and index it in `captures`. Returns its path."""
         now = datetime.now(timezone.utc)
         path = f"{now:%Y/%m/%d}/{now:%H%M%S-%f}.jpg"
 
+        # Brighten the image before saving it.
+        with Image.open(BytesIO(data)) as original:
+            image = original.convert("RGB")
+            image = ImageEnhance.Brightness(image).enhance(1.5)
+
+            output = BytesIO()
+            image.save(output, format="JPEG", quality=95)
+            brightened_data = output.getvalue()
+        
         storage = client().storage
         storage.from_(BUCKET).upload(
             path,
-            data,
+            brightened_data,
             {"content-type": "image/jpeg"},
         )
-
+        
         client().table("captures").insert(
-            {"storage_path": path, "size_bytes": len(data)}
+            {"storage_path": path, "size_bytes": len(brightened_data)}
         ).execute()
+        
         return path
+
+    def save_camera_transaction(
+            self,
+            original_category: str,
+            category: str,
+            confidence: float | None,
+            latency_ms: float,
+            feedback_provided: bool,
+            feedback_reason: str | None,
+            image_path: str | None,
+            bin_direction: str | None,
+            material: str | None,
+            changed_material: str | None = None,
+            status: str = "success",
+    ) -> dict | None:
+        """Save a completed camera classification review."""
+        result = client().table("transactions").insert({
+            "input_method": "image",
+            "original_category": original_category,
+            "category": category,
+            "confidence": confidence,
+            "latency_ms": latency_ms,
+            "feedback_provided": feedback_provided,
+            "feedback_reason": feedback_reason,
+            "image_path": image_path,
+            "bin_direction": bin_direction,
+            "material": material,
+            "changed_material": changed_material,
+            "status": status,
+        }).execute()
+
+        return result.data[0] if result.data else None
 
 
 def fetch_transactions(page_size: int = 1000) -> list[dict]:
