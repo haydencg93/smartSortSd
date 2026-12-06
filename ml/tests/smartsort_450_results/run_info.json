@@ -1,8 +1,0 @@
-{
-  "checkpoint": "/kaggle/input/notebooks/haydengamble/smartsort-day1-trainer-20261129/smart_sort_mobilenetv2_combined.pth",
-  "checkpoint_sha256": "e8cfa94b4ef9d79892fbdd85e2b83620d49d7c66518661b1e5dc365df9ed6959",
-  "manifest_sha256": "46d4dacf1ace0e828469b4aefa056151846050858084d16034163d7c2e041d7d",
-  "training_index_sha256": "33592e0c9d583b81350e39300ee53d49e457c7100f7743a5c9eaa16f923eeef0",
-  "source_labels": "provisional",
-  "training_performed": false
-}

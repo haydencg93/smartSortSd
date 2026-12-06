@@ -1,9 +1,0 @@
-class,images_tested,correct,incorrect,accuracy_percent
-battery,50,0,50,0.0
-cardboard,50,29,21,58.0
-electronics,50,41,9,82.0
-glass,50,33,17,66.0
-light_bulb,50,0,50,0.0
-paper,50,40,10,80.0
-plastic_container,50,0,50,0.0
-trash,100,48,52,48.0
