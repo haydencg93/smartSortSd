@@ -303,7 +303,7 @@ def validate(args):
 
     # Check the real checkpoint tensors for its recorded architecture.
     state = torch.load(paths['model'], map_location='cpu', weights_only=True)
-    from model_utils import build_model, supported_architectures
+    from smartsort_ml.model_utils import build_model, supported_architectures
     if architecture not in supported_architectures():
         raise SystemExit(f'Unsupported checkpoint architecture: {architecture}')
     model, _weights = build_model(architecture, len(labels), pretrained=False)
@@ -368,7 +368,7 @@ def validate(args):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--directory', required=True)
-    parser.add_argument('--previous', default='ml/smart_sort_classifier.pth')
+    parser.add_argument('--previous', default='ml/artifacts/models/smart_sort_classifier/smart_sort_classifier.pth')
     parser.add_argument('--min-accuracy', type=float, default=.85)
     parser.add_argument('--min-macro-f1', type=float, default=.75)
     parser.add_argument('--min-glass-recall', type=float, default=.80)

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Make a PRIVATE Kaggle upload bundle from Smart Sort's existing raw_data.
+"""Make a PRIVATE Kaggle upload bundle from Smart Sort's local dataset folder.
 
 Only packs local files; does not upload, move, or delete originals. Everything is
 streamed to the selected destination (keep all outputs on C: in Smart Sort).
@@ -40,19 +40,19 @@ def pack(args):
     raw = Path(args.raw_data).expanduser().resolve()
     dest = Path(args.destination).expanduser().resolve()
     if not raw.is_dir():
-        raise SystemExit(f"Missing Smart Sort raw_data directory: {raw}")
+        raise SystemExit(f"Missing Smart Sort dataset directory: {raw}")
     if dest == raw or raw in dest.parents:
-        raise SystemExit("Destination must be outside raw_data (never package your output into itself).")
+        raise SystemExit("Destination must be outside the dataset root (never package your output into itself).")
     if args.mode == "prepared":
         required = [raw / "train", raw / "val", raw / "test"]
         if not all(p.is_dir() for p in required):
-            raise SystemExit("Missing raw_data/train, raw_data/val or raw_data/test. Run setup_data.py locally first.")
+            raise SystemExit("Missing data/train, data/val or data/test. Run the data preparation module first.")
         folders = ["train", "val", "test"]
         extras = ["source_manifest.json"]
     else:
         required = [raw / "sources", raw / "sources.json"]
         if not required[0].is_dir() or not required[1].is_file():
-            raise SystemExit("Raw mode requires raw_data/sources and raw_data/sources.json.")
+            raise SystemExit("Raw mode requires data/sources and data/sources.json.")
         registry = json.loads((raw / "sources.json").read_text(encoding="utf-8"))
         names = {p.get("folder") for p in registry.get("sources", [])}
         actual = {p.name for p in (raw / "sources").iterdir() if p.is_dir()}
@@ -72,9 +72,9 @@ def pack(args):
             raise SystemExit('Fine-tuning requires existing .pth and matching .classes.json sidecar')
         import sys
         import torch
-        sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
         try:
-            from model_utils import SPECS
+            from smartsort_ml.model_utils import SPECS
             checkpoint_state = torch.load(init_checkpoint, map_location='cpu', weights_only=True)
             if isinstance(checkpoint_state, dict) and 'model_state_dict' in checkpoint_state:
                 checkpoint_state = checkpoint_state['model_state_dict']

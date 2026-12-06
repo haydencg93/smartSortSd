@@ -1,28 +1,16 @@
-ml/data
-ml/data_6class
-ml/raw_data
-/ml/kaggle_prepared/
+ml/data/
 ml/__pycache__
 
 # Python-generated files
 __pycache__/
 *.py[cod]
 .pytest_cache/
+*.egg-info/
 
 # Temporary files and logs
 *.log
 ml/git_status.txt
 *.csv.
-
-# Locally downloaded benchmark images
-# Regenerate using prepare_neoavara.py
-ml/tests/heldout_neoavara/images/
-
-# Automatically generated benchmark manifests
-ml/tests/heldout_neoavara/*.csv
-
-# Generated benchmark preview dashboard
-ml/tests/SmartSort_100_Image_Benchmark/SmartSort_100_Image_Report.html
 
 # firmware
 firmware/.pio
@@ -38,25 +26,17 @@ firmware/include/secrets.h
 
 README_INFERENCE_ONLY.MD
 
-ml/focused_9class_candidate/
-ml/original_9class_baseline/
-ml/incoming_realwaste/
-ml/tests/smartsort_450_results/thumbnails/
+# Local report thumbnails generated from the training report.
+ml/reports/training/smart_sort_classifier/visual_report/thumbnails/
 
-# Large ML datasets and training bundles
-/ml/realwaste.zip
-ml/prepared_archive_recovery_20261204/
-
-# Local image review sets and generated report thumbnails
-/ml/can_review/
-/ml/bestModel/SmartSort_Training_Report/thumbnails/
-
-/ml/aluminum_can_source/
+# Generated benchmark and test reports; keep the directory guides tracked.
+ml/reports/benchmarks/*
+!ml/reports/benchmarks/README.md
+ml/reports/testing/*
+!ml/reports/testing/README.md
 
 # Locally generated Kaggle upload and kernel bundles
 /kaggle_kernel_aluminum_v1/
 /kaggle_upload/
 /kaggle_upload_v2/
 /kaggle_upload_aluminum_v1/
-/ml/cloud/kaggle_dataset_archive_20261129/
-/ml/cloud/kaggle_kernel_archive_20261129/
