@@ -9,6 +9,7 @@
 #include "sensors/proximity.h"
 #include "ui/ui.h"
 #include "secrets.h"
+#include "app/server_config.h"
 
 namespace {
     bool wifi_error_shown = false;
@@ -60,7 +61,7 @@ namespace {
         WiFiClient client;
         HTTPClient http;
 
-        const char* url = "http://10.67.162.143:8000/health";
+        const char* url = SERVER_BASE_URL "/health";
 
         Serial.println("[API] Testing connection to classifier...");
 

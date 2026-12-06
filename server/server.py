@@ -1,22 +1,29 @@
-"""Smart Sort server.
+"""Smart Sort server: the one server the whole project runs on.
 
-Receives results from the scanners (PC barcode prototype, later the ESP32
-camera), saves them in Supabase, and tells the sorter which way to send the
-item: recycling -> "left", trash -> "right".
+The ESP32 kiosk and the PC barcode prototype both talk to it. It classifies
+photos with the ML model, saves results in Supabase, and tells the sorter
+which way to send the item: recycling -> "left", trash -> "right".
 
-Endpoints
----------
-GET  /health     Quick "is the server up?" check.
-POST /api/scan   JSON from the barcode scanner after it has looked the item up.
-POST /api/image  Raw JPEG bytes from the camera. Saved to Supabase Storage.
-POST /api/transactions/finalize  Saves a completed camera classification review.
+Endpoints, in the order a camera scan uses them
+-----------------------------------------------
+GET  /health     Is the server up and is the model loaded? (checked at boot)
+POST /classify   1. Photo (multipart field "file") -> disposal decision.
+                    Runs the model in ml/app.py. Saves nothing, so it stays fast.
+POST /api/image  2. Same photo as raw JPEG -> Supabase Storage. Returns image_path.
+POST /api/transactions/finalize
+                 3. The result after the user confirms or corrects it, plus
+                    image_path -> one row in the `transactions` table.
+POST /api/scan   Barcode prototype: the looked-up item -> `transactions`.
 
-Run from the project root (smartSortSd/):
-    uvicorn server.server:app --host 0.0.0.0 --port 8000
+Start it from the project root with:  ./run.sh
 Docs:  http://<this-pc>:8000/docs
 """
 
+import importlib.util
 import logging
+import sys
+from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Literal
 
 from fastapi import Depends, FastAPI, Request
@@ -27,14 +34,43 @@ from pydantic import BaseModel, Field, field_validator
 
 from server.db import SupabaseRepo
 
+logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("smartsort")
+
+
+def load_ml_app():
+    """Load the ML team's classifier (ml/app.py) so this server can serve /classify.
+
+    ml/app.py imports model_utils and setup_data from ml/, so ml/ goes on the path.
+    It is loaded under its own name because `app` is also the dashboard folder.
+    """
+    ml_dir = Path(__file__).resolve().parents[1] / "ml"
+    sys.path.append(str(ml_dir))
+    spec = importlib.util.spec_from_file_location("smartsort_ml_app", ml_dir / "app.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+ml = load_ml_app()
 
 MAX_IMAGE_BYTES = 2_000_000      # reject photos larger than ~2 MB
 
 # Which way the sorter moves each category. Change it here if the bins swap.
 BIN_DIRECTION = {"recycling": "left", "trash": "right"}
 
-app = FastAPI(title="Smart Sort")
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    ml.load_model()   # load the model once, when the server starts
+    yield
+
+
+app = FastAPI(title="Smart Sort", lifespan=lifespan)
+
+# The classifier keeps its own code in ml/app.py; the server just exposes it.
+app.add_api_route("/classify", ml.classify, methods=["POST"],
+                  response_model=ml.ClassificationResponse)
 
 
 def get_repo() -> SupabaseRepo:
@@ -43,9 +79,9 @@ def get_repo() -> SupabaseRepo:
 
 
 # ---------------------------------------------------------------- input shape
+# Pydantic checks every request body; bad input becomes a 400 (see bad_input).
 
 
-# Scan is the JSON the barcode scanner sends to /api/scan. It is validated by Pydantic.
 class Scan(BaseModel):
     """The JSON the barcode scanner sends to /api/scan."""
 
@@ -56,8 +92,6 @@ class Scan(BaseModel):
     latency_ms: float = Field(default=0, ge=0)
 
     @field_validator("barcode", "item_name", "material", "category", mode="before")
-
-    
     @classmethod
     def clean(cls, value, info):
         """Trim spaces, '' -> None, lowercase material/category."""
@@ -70,17 +104,21 @@ class Scan(BaseModel):
             return value  # an empty barcode is rejected by min_length
         return value or None
 
-class FinalizedReview(BaseModel):
-    """A camera classification after the user finishes reviewing it."""
 
-    original_category: Literal["recycling", "trash"]
-    category: Literal["recycling", "trash"]
+class FinalizedReview(BaseModel):
+    """The JSON the kiosk sends to /api/transactions/finalize after the user
+    accepts or corrects a camera classification."""
+
+    original_category: Literal["recycling", "trash"]   # what the model said
+    category: Literal["recycling", "trash"]            # what the user confirmed
     confidence: float | None = Field(default=None, ge=0, le=1)
     latency_ms: float = Field(ge=0)
     feedback_provided: bool = False
     feedback_reason: str | None = Field(default=None, max_length=1000)
-    image_path: str | None = None
-    material: str | None = None
+    image_path: str | None = None      # from /api/image; None if the upload failed
+    material: str | None = None        # the model's material label
+    # Set when the user picked "wrong material". Must match the buttons on the
+    # kiosk's material screen (firmware/src/ui/ui.cpp, build_material).
     changed_material: Literal[
         "cardboard",
         "glass",
@@ -92,26 +130,18 @@ class FinalizedReview(BaseModel):
         "trash",
     ] | None = None
 
-    @field_validator("original_category", "category", mode="before")
+    @field_validator("original_category", "category", "feedback_reason",
+                     "changed_material", mode="before")
     @classmethod
-    def clean_category(cls, value):
-        if isinstance(value, str):
-            return value.strip().lower()
-        return value
+    def clean(cls, value, info):
+        """Trim spaces, '' -> None, lowercase everything except the free-text reason."""
+        if not isinstance(value, str):
+            return value
+        value = value.strip()
+        if info.field_name != "feedback_reason":
+            value = value.lower()
+        return value or None
 
-    @field_validator("feedback_reason", mode="before")
-    @classmethod
-    def clean_feedback_reason(cls, value):
-        if isinstance(value, str):
-            return value.strip() or None
-        return value
-
-    @field_validator("changed_material", mode="before")
-    @classmethod
-    def clean_changed_material(cls, value):
-        if isinstance(value, str):
-            return value.strip().lower() or None
-        return value
 
 def error(status: int, message: str) -> JSONResponse:
     """Every error from this server looks like {"error": "message"}."""
@@ -126,9 +156,11 @@ async def bad_input(_: Request, exc: RequestValidationError):
 
 
 # ---------------------------------------------------------------- routes
+
+
 @app.get("/health")
 def health():
-    return {"status": "ok"}
+    return {"status": "ok", "model_loaded": ml.model is not None}
 
 
 @app.post("/api/scan", status_code=201)
@@ -165,20 +197,10 @@ def finalize_transaction(
         or review.changed_material is not None
     )
 
+    row = review.model_dump() | {"feedback_provided": feedback_provided,
+                                 "bin_direction": direction}
     try:
-        transaction = repo.save_camera_transaction(
-            original_category=review.original_category,
-            category=review.category,
-            confidence=review.confidence,
-            latency_ms=review.latency_ms,
-            feedback_provided=feedback_provided,
-            feedback_reason=review.feedback_reason,
-            image_path=review.image_path,
-            bin_direction=direction,
-            material=review.material,
-            changed_material=review.changed_material,
-            status="success",
-        )
+        transaction = repo.save_camera_transaction(row)
     except Exception:
         log.exception("Camera transaction save failed")
         return error(503, "database unavailable")
@@ -198,7 +220,11 @@ def finalize_transaction(
 
 @app.post("/api/image", status_code=201)
 async def receive_image(request: Request, repo=Depends(get_repo)):
-    """Camera sends raw JPEG bytes (Content-Type: image/jpeg)."""
+    """Camera sends raw JPEG bytes (Content-Type: image/jpeg).
+
+    Returns the storage path; the kiosk passes it to /api/transactions/finalize
+    so the transaction row links to its photo.
+    """
     if request.headers.get("content-type", "").split(";")[0].strip() != "image/jpeg":
         return error(415, "content type must be image/jpeg")
 
@@ -212,11 +238,4 @@ async def receive_image(request: Request, repo=Depends(get_repo)):
         log.exception("Supabase upload failed")
         return error(503, "storage unavailable")
 
-    # TODO: classify the image here, then add a row to `transactions`
-    # (with image_path=path) and fill predicted_category/confidence in `captures`.
     return {"accepted": True, "image_path": path}
-
-
-if __name__ == "__main__":
-    import uvicorn
-    uvicorn.run(app, host="0.0.0.0", port=8000)

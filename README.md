@@ -1,308 +1,427 @@
-# Smart Recycling Assistant
+# Smart Sort: Smart Recycling Assistant
 
-## Overview
+Smart Sort is a low-cost kiosk that tells people which bin an item belongs in.
+A user holds an item up to the device. A camera photographs it, an
+image-classification model identifies the material, and location-specific
+recycling rules turn that material into a clear instruction: **recycling**,
+**landfill**, **special disposal** or **manual review**. Every result is logged
+so recycling performance can be tracked on a dashboard.
 
-The **Smart Recycling Assistant** is an AI-powered recycling guidance system designed to help users correctly identify whether an item should be placed in the trash or recycling.
+The prototype is built for University of Iowa campus bins. The disposal rules
+live in a configuration file, so other communities can be supported without
+retraining the model.
 
-The system uses a combination of **camera-based item recognition, AI classification, proximity sensors, and location-aware recycling information**. When a user approaches the device, proximity sensors activate the camera and AI recording logic. The system identifies the item and provides simple instructions explaining how it should be disposed of according to the recycling rules for the user's location.
+**Project goals**
 
-The primary goal of the project is to **reduce recycling contamination, improve recycling-stream purity, and educate users about proper waste disposal**.
-
-The initial prototype is designed around **Iowa City**, while allowing the system to provide location-specific recycling information so that the concept can eventually be adapted to other communities.
-
----
-
-## Key Features
-
-* 📷 **AI-powered item recognition**
-
-  * Uses a camera to identify recyclable and non-recyclable objects.
-  * Classification results can include accuracy, precision, recall, F1 score, and confusion-matrix analysis.
-
-* 📡 **Proximity-based privacy**
-
-  * Proximity sensors determine when a user is within **24 inches** of the system.
-  * The camera and AI recording logic remain inactive when no user is nearby.
-
-* ♻️ **Recycling guidance**
-
-  * Provides clear instructions indicating whether an item belongs in recycling or trash.
-  * Explains **why** an item belongs in a particular waste stream.
-
-* 📍 **Location-aware recycling rules**
-
-  * The system checks the user's location.
-  * Recycling recommendations can be adjusted according to local waste-management rules.
-
-* 🏷️ **Barcode identification**
-
-  * GS1-compatible UPC/EAN barcodes can be used to identify retail products.
-
-* ♿ **Accessible interface**
-
-  * UI design follows WCAG 2.2 principles.
-  * Uses simple text, clear visual indicators, arrows, and appropriate color contrast.
-
-* 💰 **Low-cost prototype**
-
-  * The total manufacturing cost of the prototype is designed to remain below **$300.00**.
+- Reduce contamination in recycling streams
+- Explain *why* an item goes in a given bin, so users learn correct habits
+- Protect privacy: the camera is active only when someone is within 24 inches
+- Keep the prototype under $300 in hardware
 
 ---
 
-## Running the dashboard
+## Contents
 
-1. If `.env` does not exist, copy `.env.example` to `.env` in the project root.
-   If it already exists, keep it and add any missing variables from the example.
-2. In Supabase, fill in `SUPABASE_URL` and `SUPABASE_SECRET_KEY` in `.env`.
-   Keep the secret key in this server-side file; do not commit `.env`.
-3. From the project root, install the Python packages and start Streamlit:
-
-   ```bash
-   pip install -r server/requirements.txt streamlit altair numpy pandas pillow
-   streamlit run app/dashboard.py
-   ```
-
-4. In the dashboard sidebar, choose **Supabase** to view live transactions.
-
-The dashboard reads the `transactions` table through the same Supabase helper
-used by the server. Choose **Sample data** when you want to preview the charts
-without connecting to Supabase.
+- [How it works](#how-it-works)
+- [Information flow](#information-flow)
+- [System architecture](#system-architecture)
+- [Technology stack](#technology-stack)
+- [Repository layout](#repository-layout)
+- [Getting started](#getting-started)
+- [Configuration](#configuration)
+- [Server API](#server-api)
+- [Machine-learning pipeline](#machine-learning-pipeline)
+- [Testing](#testing)
+- [Design considerations](#design-considerations)
 
 ---
 
-# System Requirements
-
-## Functional Requirements
-
-### C1.4 — Privacy
-
-The system shall use proximity sensors to ensure that the **camera and AI recording logic are only active when a user is within 24 inches** of the device.
-
-This requirement is intended to minimize unnecessary data collection and prevent the camera from continuously recording when nobody is interacting with the system.
-
-### C1.5 — Cost
-
-The total manufacturing cost of the prototype shall **not exceed $300.00**.
-
-The project prioritizes affordable, readily available hardware while maintaining sufficient processing capability for computer vision and AI classification.
-
----
-
-# Standards
-
-The project follows or references the following standards:
-
-### GS1 Barcode Standards
-
-**GS1 barcode standards** are used for identifying retail products through UPC/EAN barcode information.
-
-Barcode identification can supplement AI-based image classification by providing an additional method of identifying products.
-
-### WCAG 2.2
-
-**Web Content Accessibility Guidelines (WCAG) 2.2** are used to guide the user-interface design.
-
-The interface prioritizes:
-
-* Readable text
-* Sufficient color contrast
-* Clear visual indicators
-* Simple navigation
-* Accessible symbols
-* Easy-to-understand instructions
-
-### FCC Part 15
-
-**FCC Part 15** is considered when designing the electronic system.
-
-The prototype will be designed to minimize unintended radio-frequency emissions and reduce potential interference with other electronic devices.
-
-### ISO/IEC TS 4213:2022
-
-This standard guides the **performance assessment of machine-learning classification models**.
-
-The project can evaluate the AI classifier using metrics including:
-
-* Accuracy
-* Precision
-* Recall
-* F1 score
-* Confusion matrix
-
-These metrics help determine how reliably the system identifies different types of waste.
-
-### ISO/IEC TS 12791:2024
-
-This standard is used as guidance for evaluating **bias and fairness in classification systems**.
-
-The project considers whether classification performance differs between different categories of objects, materials, packaging types, or other relevant groups.
-
-### ISO/IEC TS 42119-2:2025
-
-This standard provides guidance for **risk-based testing of AI systems**.
-
-The project uses this concept to identify and test potential risks associated with incorrect AI classifications, including situations where an item is incorrectly identified as recyclable or non-recyclable.
-
----
-
-# Societal Factors
-
-## Public Health, Safety, and Welfare
-
-The Smart Recycling Assistant is intended to improve public welfare by helping communities reduce waste contamination and increase the amount of material that can successfully enter recycling streams.
-
-Improved recycling practices can reduce landfill reliance and contribute to reducing methane emissions associated with organic waste in landfills.
-
-Safety considerations include:
-
-* Low-voltage electronics
-* Minimizing unintended radio-frequency emissions
-* Environmental placement warnings
-* Proximity-based camera activation
-* Clear disposal instructions
-
----
-
-## Social and Cultural Factors
-
-Waste-disposal practices can vary between communities and cultures. The system addresses this issue by providing simple and understandable explanations for disposal decisions.
-
-The UI uses:
-
-* Universal symbols
-* Arrows
-* Simple text
-* Clear visual feedback
-
-These design choices can help reduce language barriers and make the system easier to understand.
-
-Rather than simply telling users that an item is "trash" or "recycling," the system can explain **why** the item belongs in a particular waste stream. This provides an educational component that can help users develop better recycling habits.
-
----
-
-## Environmental Factors
-
-The project directly supports environmental sustainability by attempting to **increase the purity of recycling streams**.
-
-Reducing contamination can increase the amount of recyclable material that can successfully be processed rather than being rejected and sent to a landfill.
-
-Potential environmental benefits include:
-
-* Reduced landfill reliance
-* Reduced recycling contamination
-* Increased recycling efficiency
-* Improved recycling-stream purity
-* Reduced waste-management impacts
-
----
-
-## Economic Factors
-
-Recycling contamination creates additional costs for municipalities and waste-management organizations.
-
-By helping users correctly sort materials, the system aims to reduce contamination and potentially lower waste-management expenses, including **tipping fees** associated with contaminated or rejected material.
-
-The project's **$300 prototype cost requirement** also encourages the development of an affordable solution that could potentially be scaled or adapted for broader use.
-
----
-
-## Global Factors
-
-Waste management and recycling contamination are global problems.
-
-Although the prototype is initially designed and tested with **Iowa City recycling rules**, the system is intended to support location-specific recommendations.
-
-The system can check its location and use the applicable recycling rules for that area. This allows the concept to be adapted to communities with different recycling requirements rather than assuming that every location follows the same disposal rules.
-
----
-
-# Privacy
-
-Privacy is a core design consideration of the system.
-
-The camera and AI recording logic are controlled by proximity sensors. The system is designed so that these components are only active when a user is within **24 inches**.
-
-This approach minimizes unnecessary camera operation and reduces the possibility of collecting visual information when the system is not actively being used.
-
----
-
-# AI Classification
-
-The AI component is responsible for identifying objects presented to the system.
-
-A typical classification process is:
-
-```text
-User approaches device
-        ↓
-Proximity sensor detects user
-        ↓
-User is within 24 inches
-        ↓
-Camera activates
-        ↓
-Image captured
-        ↓
-AI classification
-        ↓
-Item identified
-        ↓
-Location-specific recycling rules checked
-        ↓
-Disposal recommendation
-        ↓
-User receives explanation
+## How it works
+
+```mermaid
+flowchart LR
+    U([User approaches]) --> P[Ultrasonic sensor<br/>detects user within 24 in]
+    P --> C[ESP32-S3 camera<br/>captures JPEG]
+    C -->|POST /classify| S[Smart Sort server]
+    S --> M[Image classifier<br/>PyTorch]
+    M --> R[Location rules<br/>ml/rules/uiowa.json]
+    R -->|disposal decision| D[Touchscreen shows<br/>bin, confidence, reason]
+    D --> F{User confirms<br/>or corrects}
+    F -->|POST /api/image<br/>POST /api/transactions/finalize| DB[(Supabase<br/>Postgres + Storage)]
+    DB --> DASH[Streamlit dashboard]
 ```
 
-The AI model will be evaluated using appropriate classification metrics, including:
+1. **Presence detection.** An ultrasonic distance sensor watches the space in
+   front of the kiosk. The screen wakes and the camera starts only when a user
+   is within 24 inches. This is the system's main privacy safeguard.
+2. **Image capture.** After a short countdown, the ESP32-S3 captures a JPEG
+   with its onboard camera and streams it to the server over Wi-Fi.
+3. **Classification.** The server runs the image through a convolutional neural
+   network (MobileNetV2 by default) that predicts the item's material, such as
+   cardboard, glass, plastic container or battery.
+4. **Disposal decision.** The predicted material is looked up in the location's
+   rules file. The model only answers "what is this?"; the rules answer "where
+   does it go here?". Classes the model can't route safely (for example
+   batteries or light bulbs) are sent to *special disposal* or *manual review*
+   instead of a bin.
+5. **Result and review.** The touchscreen shows the bin, the model's confidence
+   and the response time. The user can accept the result or correct the
+   category or material. Corrections are saved with the transaction as user
+   feedback.
+6. **Logging and analytics.** The photo is stored in Supabase Storage and the
+   final, user-reviewed result is saved to the `transactions` table. A
+   Streamlit dashboard shows volume, category split, input method, latency
+   against the 5-second target, and retry rate. A QR code on the kiosk links to
+   the dashboard.
 
-* Accuracy
-* Precision
-* Recall
-* F1 Score
-* Confusion Matrix
-
-Testing will also consider potential classification risks and sources of bias.
-
----
-
-# Project Goals
-
-The primary goals of the Smart Recycling Assistant are to:
-
-1. **Improve recycling accuracy**
-2. **Reduce contamination in recycling streams**
-3. **Educate users about proper waste disposal**
-4. **Protect user privacy**
-5. **Provide location-specific recycling information**
-6. **Maintain an accessible and easy-to-use interface**
-7. **Keep the prototype cost below $300**
-8. **Evaluate AI performance using established classification metrics**
-9. **Consider fairness and risk when deploying AI classification**
-10. **Create a prototype that could eventually be adapted to other communities**
-
----
-
-# Future Development
-
-Potential future improvements include:
-
-* Expanding the AI training dataset
-* Supporting additional recyclable material categories
-* Improving classification accuracy
-* Adding more barcode-supported products
-* Expanding location support beyond Iowa City
-* Adding multilingual UI support
-* Improving accessibility features
-* Developing a mobile or web companion application
-* Adding recycling-bin fill-level monitoring
-* Collecting anonymized system performance statistics
-* Improving AI risk and bias testing
+**Barcode path.** A separate PC prototype (`prototypes/pc_proto_barcode.py`)
+reads UPC/EAN barcodes with a webcam and looks the product up in Open Food
+Facts and UPCitemdb. It reports the result to the same server through
+`POST /api/scan`, so barcode and camera transactions appear side by side on
+the dashboard.
 
 ---
 
-# Conclusion
+## Information flow
 
-The Smart Recycling Assistant combines **AI, computer vision, proximity sensing, barcode identification, and location-aware recycling information** to address the problem of incorrect waste disposal.
+The kiosk never connects to Supabase directly. It talks only to the Smart Sort
+server on the laptop, and the server is the only component that holds the
+Supabase secret key. Each camera scan makes three HTTP requests, in this order:
 
-By combining accurate classification with understandable explanations, the system is intended to do more than simply identify waste. It aims to **educate users, protect privacy, reduce recycling contamination, and encourage more sustainable waste-management practices** while remaining affordable enough to develop as a prototype.
+```mermaid
+sequenceDiagram
+    autonumber
+    participant K as ESP32 kiosk
+    participant S as Server (FastAPI :8000)
+    participant M as Classifier (ml/app.py)
+    participant DB as Supabase
+    participant D as Dashboard
+
+    Note over K: User in camera zone,<br/>3 s countdown, capture JPEG
+    K->>S: POST /classify (multipart JPEG)
+    S->>M: run model, apply location rules
+    M-->>S: classification, material, confidence
+    S-->>K: 200 JSON (nothing saved yet)
+    Note over K: Show recycle / trash /<br/>special disposal / manual review
+    K->>S: POST /api/image (raw JPEG, background)
+    S->>DB: upload to Storage bucket "captures",<br/>insert row in table "captures"
+    S-->>K: 201 {image_path}
+    Note over K: User confirms or corrects
+    K->>S: POST /api/transactions/finalize (JSON + image_path)
+    S->>DB: insert row in table "transactions"
+    S-->>K: 201 {transaction_id, bin_direction}
+    D->>DB: read "transactions" (refreshes every 10 s)
+```
+
+### Step by step
+
+| # | From → to | Payload | What happens | Stored |
+| --- | --- | --- | --- | --- |
+| 1 | Kiosk → `POST /classify` | JPEG, multipart field `file` | The server runs the model in `ml/app.py` and looks the material up in `ml/rules/uiowa.json`. Replies `{"classification": "recycling", "material": "Cardboard", "confidence": 0.91, "latency_ms": 34.2}`. | Nothing, so the answer comes back as fast as possible |
+| 2 | Kiosk → `POST /api/image` | Same JPEG, raw body, `Content-Type: image/jpeg` | Sent in the background as soon as step 1 succeeds. `db.save_image()` brightens the photo and uploads it. Replies `{"image_path": "2026/12/06/143012-123456.jpg"}`. | Storage bucket `captures` and table `captures` |
+| 3 | Kiosk → `POST /api/transactions/finalize` | JSON: `original_category`, `category`, `material`, `changed_material`, `confidence`, `latency_ms`, `feedback_reason`, `image_path` | Sent when the user accepts or corrects the result. If the photo upload hasn't finished, the kiosk waits for it so the row links to its photo. The server sets `bin_direction` and `feedback_provided`. | Table `transactions` (`input_method = "image"`) |
+| — | Dashboard → Supabase | — | `db.fetch_transactions()` pages through `transactions`. | — |
+| — | Barcode prototype → `POST /api/scan` | JSON: `barcode`, `item_name`, `material`, `category`, `latency_ms` | The database function `log_scan` records the scan. | Tables `scanner_events` and `transactions` (if sorted) |
+
+### Where each piece lives
+
+| Step | Kiosk code (`firmware/src/app/demo_flow.cpp`) | Server code |
+| --- | --- | --- |
+| Countdown and capture | `demo_flow_start_scan()`, `step_analyze()` | — |
+| 1. Classify | `classifier_task` → `classify_image()` | `/classify` → `ml/app.py` `classify()` |
+| Show result | `poll_classifier_result()` | — |
+| 2. Upload photo | `image_upload_task` → `upload_image()` | `server.receive_image()` → `db.save_image()` |
+| 3. Save review | `on_feedback()` → `save_review_task()` | `server.finalize_transaction()` → `db.save_camera_transaction()` |
+
+### Design notes
+
+- **Responsive screen.** All network calls run in FreeRTOS background tasks.
+  Results come back through queues that the LVGL UI loop polls, so the
+  touchscreen never freezes while waiting on Wi-Fi.
+- **Stale results are dropped.** Each scan gets a new generation number. If the
+  user walks away and a new scan starts, late replies from the old scan are
+  ignored.
+- **Answers don't depend on the database.** Classification needs only the
+  server and the model. If Supabase is unavailable, steps 2 and 3 return
+  `503`, but the user still gets an answer.
+- **Unreviewed results aren't logged.** Special-disposal and manual-review
+  screens have no confirm/correct step, so they upload a photo (step 2) but
+  create no `transactions` row.
+- **One address to configure.** Every kiosk request goes to `SERVER_HOST` and
+  `SERVER_PORT` in `firmware/include/secrets.h`.
+
+---
+
+## System architecture
+
+| Component | Location | Role |
+| --- | --- | --- |
+| Kiosk firmware | `firmware/` | Runs on the ESP32-S3: sensors, camera, touchscreen UI and Wi-Fi networking |
+| Server | `server/` | One FastAPI service: serves classification, stores images and transactions |
+| Classifier | `ml/app.py` | Model loading, preprocessing, inference and rule lookup, exposed by the server as `/classify` |
+| Disposal rules | `ml/rules/uiowa.json` | Maps each material to a disposal decision, per location |
+| Database | Supabase | `transactions`, `scanner_events` and `captures` tables, plus a private `captures` storage bucket |
+| Dashboard | `app/dashboard.py` | Streamlit analytics over the `transactions` table |
+| Barcode prototype | `prototypes/` | Webcam barcode scanner for packaged products |
+| Training pipeline | `ml/`, `.github/workflows/` | Dataset preparation, cloud training on Kaggle, evaluation and benchmarks |
+
+All access to Supabase goes through `server/db.py`. The secret key stays on the
+server and is never shipped to the device.
+
+---
+
+## Technology stack
+
+### Hardware
+
+| Part | Details |
+| --- | --- |
+| Microcontroller | Waveshare ESP32-S3-Touch-LCD-3.5 (ESP32-S3R8, 16 MB flash, 8 MB OPI PSRAM) |
+| Display | 3.5" 480×320 ST7796 LCD over SPI, FT6336 capacitive touch over I²C |
+| Camera | Onboard camera module, JPEG capture through the ESP32 camera driver |
+| Presence sensor | Ultrasonic distance sensor (trigger GPIO 9, echo GPIO 11) |
+
+### Firmware (C++)
+
+| Tool / library | Purpose |
+| --- | --- |
+| [PlatformIO](https://platformio.org/) | Build system, with targets for the board, a desktop simulator and native tests |
+| Arduino framework for ESP32 (espressif32 6.13) | Wi-Fi, HTTP client, FreeRTOS tasks and queues |
+| [LVGL 9.2](https://lvgl.io/) | Touchscreen user interface |
+| GFX Library for Arduino 1.4.9 | ST7796 display driver |
+| esp32-camera | Camera capture |
+| cJSON | Parsing classifier responses |
+| ricmoo/QRCode | QR code linking to the dashboard |
+| SDL2 | Desktop simulator display |
+| Unity | Native unit tests for the UI flow and proximity distance zones |
+
+### Server and data (Python 3.10+)
+
+| Package | Purpose |
+| --- | --- |
+| [FastAPI](https://fastapi.tiangolo.com/) + Uvicorn | HTTP API and ASGI server |
+| Pydantic 2 | Request validation |
+| python-multipart | Image uploads |
+| [Supabase](https://supabase.com/) Python client | Postgres tables and object storage |
+| python-dotenv | Loads settings from `.env` |
+| Pillow | Image decoding and brightness correction before storage |
+
+### Machine learning
+
+| Package / service | Purpose |
+| --- | --- |
+| [PyTorch](https://pytorch.org/) + torchvision | Model training and inference |
+| MobileNetV2 (ImageNet-pretrained) | Deployed classifier; the training code also compares MobileNetV3, EfficientNet, ResNet, RegNet, DenseNet, ConvNeXt and ShuffleNet |
+| Kaggle Notebooks (GPU) | Cloud training runs |
+| GitHub Actions | Starts Kaggle training runs and retrieves and validates the resulting models |
+| Ultralytics YOLO11n + OpenCV | Experimental object detection for the desktop camera test |
+| pandas, matplotlib, pytest | Evaluation, benchmark reports and tests |
+
+### Dashboard
+
+| Package | Purpose |
+| --- | --- |
+| [Streamlit](https://streamlit.io/) | Web dashboard |
+| Altair | Charts |
+| pandas, NumPy | Data shaping and metrics |
+
+### Barcode prototype
+
+| Package / service | Purpose |
+| --- | --- |
+| OpenCV | Webcam capture |
+| pyzbar | UPC/EAN barcode decoding |
+| Open Food Facts API, UPCitemdb API | Product lookup |
+
+---
+
+## Repository layout
+
+```text
+smartSortSd/
+├── run.sh                 One command to start the server or the dashboard
+├── requirements.txt       Python dependencies for the server, classifier and dashboard
+├── .env.example           Template for Supabase settings
+├── server/
+│   ├── server.py          FastAPI app: /health, /classify, /api/*
+│   └── db.py              Supabase data-access layer (the only module that talks to Supabase)
+├── ml/
+│   ├── app.py             Classifier: model loading, preprocessing, inference, rules
+│   ├── rules/uiowa.json   Location-specific disposal rules
+│   ├── smart_sort_mobilenetv2_combined.pth            Deployed model weights
+│   ├── smart_sort_mobilenetv2_combined.classes.json   Class order and model metadata
+│   ├── setup_data.py, train_data.py, model_utils.py   Dataset preparation and training
+│   ├── cloud/             Kaggle packaging, training runner and model validation
+│   └── tests/             ML unit tests, benchmarks and verification reports
+├── app/dashboard.py       Streamlit dashboard
+├── firmware/              PlatformIO project for the ESP32-S3 kiosk
+│   ├── include/           Headers, including secrets.example.h
+│   ├── src/app/           Entry points and the scan → classify → review flow
+│   ├── src/sensors/       Camera and ultrasonic sensor drivers
+│   ├── src/ui/            LVGL screens
+│   ├── src/board/         Display and touch drivers
+│   └── test/              Native unit tests
+├── prototypes/            PC barcode scanner prototype
+├── tests/                 Server and Supabase integration tests
+├── docs/                  Design considerations: requirements, standards, societal factors
+└── .github/workflows/     Kaggle training and publishing workflows
+```
+
+---
+
+## Getting started
+
+### Prerequisites
+
+- macOS or Linux with Python 3.10 or newer
+- A Supabase project (optional; without it the server classifies but doesn't save results)
+- [PlatformIO](https://platformio.org/install) to build the firmware
+- The laptop and the kiosk on the same Wi-Fi network or phone hotspot
+
+### 1. Start the server
+
+```bash
+./run.sh
+```
+
+The first run creates a virtual environment in `.venv`, installs
+`requirements.txt` and creates `.env` from `.env.example`. The server then
+listens on port 8000 and prints the lines the firmware needs:
+
+```text
+Put this in firmware/include/secrets.h:
+  #define SERVER_HOST "192.168.1.42"
+  #define SERVER_PORT 8000
+```
+
+Interactive API docs are at `http://<laptop-ip>:8000/docs`.
+
+### 2. Start the dashboard (optional)
+
+```bash
+./run.sh dashboard
+```
+
+Open `http://localhost:8501`. In the sidebar, choose **Live database** for
+Supabase data or **Sample data** to preview the charts without a database.
+
+### 3. Flash the kiosk
+
+```bash
+cd firmware
+cp include/secrets.example.h include/secrets.h   # first time only; fill in Wi-Fi and SERVER_HOST
+pio run -e esp32s3 -t upload
+pio device monitor -b 115200                      # optional: view logs
+```
+
+`secrets.h` is gitignored, so each developer keeps their own Wi-Fi details and
+server address.
+
+---
+
+## Configuration
+
+### Server: `.env` (project root, never committed)
+
+| Variable | Required | Description |
+| --- | --- | --- |
+| `SUPABASE_URL` | To save results | Your Supabase project URL |
+| `SUPABASE_SECRET_KEY` | To save results | Server-side secret key |
+| `SUPABASE_BUCKET` | No | Storage bucket for photos (default `captures`) |
+| `SMARTSORT_MODEL_PATH` | No | Use a different model checkpoint |
+| `SMARTSORT_LOCATION` | No | Use a different location in the rules file (default `uiowa`) |
+| `SMARTSORT_MIN_CONFIDENCE` | No | Below this confidence (0–1), send the item to manual review. Off by default. |
+
+### Firmware: `firmware/include/secrets.h` (never committed)
+
+| Define | Description |
+| --- | --- |
+| `WIFI_SSID`, `WIFI_PASSWORD` | Network the kiosk joins |
+| `SERVER_HOST` | IP address of the computer running `./run.sh` (never `127.0.0.1`) |
+| `SERVER_PORT` | Server port, normally `8000` |
+
+### Disposal rules: `ml/rules/uiowa.json`
+
+Each location maps material classes to one of `recycling`, `landfill`,
+`special_disposal` or `manual_review`. To support a new community, add a
+location to this file and set `SMARTSORT_LOCATION`. You don't need to retrain
+the model.
+
+---
+
+## Server API
+
+| Method | Path | Caller | Description |
+| --- | --- | --- | --- |
+| `GET` | `/health` | Kiosk, developers | Returns `{"status": "ok", "model_loaded": true}` |
+| `POST` | `/classify` | Kiosk | Multipart image in field `file`. Returns `classification`, `material`, `confidence` and `latency_ms`. |
+| `POST` | `/api/image` | Kiosk | Raw JPEG body (max 2 MB). Stored in Supabase Storage; returns `image_path`. |
+| `POST` | `/api/transactions/finalize` | Kiosk | The user-reviewed result, including any correction. Saves a transaction and returns the bin direction. |
+| `POST` | `/api/scan` | Barcode prototype | Barcode lookup result. Logs the scan and returns the bin direction. |
+
+Errors are returned as `{"error": "<message>"}` with an appropriate status code
+(400 invalid input, 413 image too large, 503 database unavailable). Bin
+directions are set in one place, `BIN_DIRECTION` in `server/server.py`:
+recycling → left, trash → right.
+
+---
+
+## Machine-learning pipeline
+
+1. **Data preparation** (`ml/setup_data.py`, `ml/split_policy.py`): imports
+   public waste-image datasets into one raw-data directory, records each
+   source's license, maps labels onto the Smart Sort classes, and builds
+   train/validation/test splits that keep photos of the same original item
+   together.
+2. **Training** (`ml/train_data.py`): fine-tunes an ImageNet-pretrained
+   network. Training can run locally or on Kaggle GPUs, started from the
+   *Smart Sort – Start Kaggle GPU Architecture Sweep* GitHub Actions workflow,
+   which compares several architectures.
+3. **Retrieval and validation** (`smartsort-kaggle-publish.yml`,
+   `ml/cloud/validate_model.py`): checks whether the Kaggle run finished,
+   downloads the checkpoint, validates it and archives it as a candidate for
+   review.
+4. **Evaluation** (`ml/tests/`): held-out benchmarks of 100 and 450 images
+   produce accuracy, per-class results, confusion matrices and latency
+   reports.
+
+The deployed model is
+`ml/smart_sort_mobilenetv2_combined.pth`. Its class order and preprocessing
+settings are read from the matching `.classes.json` file.
+
+---
+
+## Testing
+
+```bash
+source .venv/bin/activate
+
+# Server: routes, validation and classification with the real model
+python -m unittest tests.test_server
+
+# Supabase integration (talks to the real project in .env; cleans up after itself)
+RUN_LIVE=1 python -m unittest tests.test_supabase
+
+# Barcode prototype (needs the zbar library: brew install zbar)
+pip install opencv-python pyzbar pytest
+pytest prototypes/tests
+
+# ML unit tests and benchmarks
+pip install -r ml/tests/requirements-tests.txt
+pytest ml/tests
+
+# Firmware
+cd firmware
+pio run -e esp32s3      # build for the board
+pio test -e test_native # native UI tests
+```
+
+---
+
+## Design considerations
+
+Requirements (including C1.4 Privacy and C1.5 Cost), the standards the project
+references (GS1, WCAG 2.2, FCC Part 15, ISO/IEC TS 4213, 12791 and 42119-2),
+and the public-health, social, environmental, economic and global factors
+behind the design are documented in
+[docs/design-considerations.md](docs/design-considerations.md).

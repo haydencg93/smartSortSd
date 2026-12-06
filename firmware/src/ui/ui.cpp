@@ -1,5 +1,6 @@
 #include "ui/ui.h"
 #include "sensors/camera.h"
+#include "app/server_config.h"
 
 #include <Arduino.h>
 #include <esp_heap_caps.h>
@@ -805,7 +806,8 @@ void build_qr() {
     make_header(S.scr_qr, "SMART SORT DASHBOARD", C_GREEN);
 
     // Generate a Version 3 QR code containing the dashboard URL.
-    const char* dashboard_url = "http://10.67.162.143:8501";
+    // The dashboard runs on the same computer as the server (./run.sh dashboard).
+    const char* dashboard_url = "http://" SERVER_HOST ":8501";
 
     qrcode_initText(
         &S.qr,

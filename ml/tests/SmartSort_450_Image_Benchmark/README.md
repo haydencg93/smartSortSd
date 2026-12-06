@@ -204,9 +204,7 @@ python "$suite\create_pending_dashboard.py" `
 | `create_pending_dashboard.py` | Pending HTML without fabricated measurements |
 | `test_rules.py` | Synthetic automated unit/regression tests, including per-class correct/incorrect totals and percentages |
 
-`benchmark_backup.py` and `benchmark_before_openmp_fix.py` remain unchanged
-in your pre-existing 100-image folder; they are historical copies, not part of
-this new benchmark. Do not copy old 100-image reports over this new report.
+Do not copy old 100-image reports over this new report.
 
 ## Honest interpretation
 

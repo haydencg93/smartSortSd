@@ -18,7 +18,6 @@ supabase/migrations/001_init.sql). Columns:
 Run from the project root with:  streamlit run app/dashboard.py
 """
 
-import os
 import sys
 import warnings
 from datetime import datetime, timedelta
@@ -28,7 +27,6 @@ import altair as alt
 import numpy as np
 import pandas as pd
 import streamlit as st
-from PIL import Image, ImageDraw
 
 warnings.filterwarnings("ignore", category=alt.AltairDeprecationWarning)
 
@@ -47,8 +45,6 @@ ACCURACY_TARGET = 0.75  # C1.2 — held-out test accuracy target
 # ground-truth labels for computing model accuracy.
 LATEST_HELDOUT_ACCURACY = 0.81
 LATEST_HELDOUT_ACCURACY_DATE = "2026-09-01"
-
-MOCK_IMAGE_DIR = str(PROJECT_ROOT / "mock_captures")
 
 # Keep category display details together so charts and bin cues stay consistent.
 CATEGORIES = {
@@ -190,26 +186,6 @@ def hover_line_chart(
     return (line + points + hit_area).properties(title=title)
 
 
-def _ensure_mock_images() -> dict:
-    """Create one placeholder capture per category (idempotent — skips if already on disk).
-
-    Sample images are generated only when the dashboard is using mock data.
-    """
-    os.makedirs(MOCK_IMAGE_DIR, exist_ok=True)
-    paths = {}
-    for cat, meta in CATEGORIES.items():
-        path = os.path.join(MOCK_IMAGE_DIR, f"{cat}_sample.jpg")
-        if not os.path.exists(path):
-            img = Image.new("RGB", (480, 360), color=meta["color"])
-            draw = ImageDraw.Draw(img)
-            draw.text((24, 24), f"{cat.upper()}", fill="white")
-            draw.text((24, 60), "placeholder capture", fill="white")
-            draw.text((24, 320), "mock data — not a real item photo", fill="white")
-            img.save(path, "JPEG", quality=85)
-        paths[cat] = path
-    return paths
-
-
 # ----------------------------------------------------------------------------
 # Data loading
 # ----------------------------------------------------------------------------
@@ -267,10 +243,9 @@ def _generate_mock_data(n: int = 600) -> pd.DataFrame:
 
     bin_direction = np.array([CATEGORIES[c]["bin_direction"] for c in category])
 
-    image_paths_by_category = _ensure_mock_images()
-    # Barcode lookups do not need a camera frame.
+    # Placeholder storage paths; barcode lookups have no camera frame.
     image_path = np.array([
-        image_paths_by_category[cat] if method == "image" else None
+        f"sample/{cat}.jpg" if method == "image" else None
         for cat, method in zip(category, input_method)
     ])
 

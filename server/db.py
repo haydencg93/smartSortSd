@@ -7,13 +7,12 @@ project root .env file and never hard-coded.
 import os
 from datetime import datetime, timezone
 from functools import lru_cache
+from io import BytesIO
 from pathlib import Path
 
 from dotenv import load_dotenv
-from supabase import Client, create_client
-
-from io import BytesIO
 from PIL import Image, ImageEnhance
+from supabase import Client, create_client
 
 ROOT = Path(__file__).resolve().parents[1]
 load_dotenv(ROOT / ".env")
@@ -58,10 +57,14 @@ class SupabaseRepo:
         return result.data
 
     def save_image(self, data: bytes) -> str:
+        """Upload a camera JPEG to storage and index it in `captures`.
+
+        Returns its storage path, e.g. "2026/12/06/143012-123456.jpg".
+        """
         now = datetime.now(timezone.utc)
         path = f"{now:%Y/%m/%d}/{now:%H%M%S-%f}.jpg"
 
-        # Brighten the image before saving it.
+        # The kiosk camera shoots dark; brighten so the dashboard photos are readable.
         with Image.open(BytesIO(data)) as original:
             image = original.convert("RGB")
             image = ImageEnhance.Brightness(image).enhance(1.5)
@@ -69,50 +72,24 @@ class SupabaseRepo:
             output = BytesIO()
             image.save(output, format="JPEG", quality=95)
             brightened_data = output.getvalue()
-        
-        storage = client().storage
-        storage.from_(BUCKET).upload(
-            path,
-            brightened_data,
-            {"content-type": "image/jpeg"},
+
+        client().storage.from_(BUCKET).upload(
+            path, brightened_data, {"content-type": "image/jpeg"}
         )
-        
         client().table("captures").insert(
             {"storage_path": path, "size_bytes": len(brightened_data)}
         ).execute()
-        
         return path
 
-    def save_camera_transaction(
-            self,
-            original_category: str,
-            category: str,
-            confidence: float | None,
-            latency_ms: float,
-            feedback_provided: bool,
-            feedback_reason: str | None,
-            image_path: str | None,
-            bin_direction: str | None,
-            material: str | None,
-            changed_material: str | None = None,
-            status: str = "success",
-    ) -> dict | None:
-        """Save a completed camera classification review."""
-        result = client().table("transactions").insert({
-            "input_method": "image",
-            "original_category": original_category,
-            "category": category,
-            "confidence": confidence,
-            "latency_ms": latency_ms,
-            "feedback_provided": feedback_provided,
-            "feedback_reason": feedback_reason,
-            "image_path": image_path,
-            "bin_direction": bin_direction,
-            "material": material,
-            "changed_material": changed_material,
-            "status": status,
-        }).execute()
+    def save_camera_transaction(self, row: dict) -> dict | None:
+        """Insert a reviewed camera result into `transactions`; return the new row.
 
+        `row` holds the FinalizedReview fields plus feedback_provided and
+        bin_direction (built in server.finalize_transaction).
+        """
+        result = client().table("transactions").insert(
+            {**row, "input_method": "image", "status": "success"}
+        ).execute()
         return result.data[0] if result.data else None
 
 

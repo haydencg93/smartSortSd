@@ -135,6 +135,8 @@ def camera_stubs(barcode_module, monkeypatch, frames, decoded, keys, clock=None)
     monkeypatch.setattr(barcode_module.cv2, "imshow", Mock())
     monkeypatch.setattr(barcode_module.cv2, "waitKey", Mock(side_effect=keys))
     monkeypatch.setattr(barcode_module.cv2, "destroyAllWindows", Mock())
+    # Don't contact the real server (it would also consume the fake clock below).
+    monkeypatch.setattr(barcode_module, "send_scan_to_server", Mock())
     if clock is not None:
         monkeypatch.setattr(barcode_module.time, "time", Mock(side_effect=clock))
     return cap, put_text

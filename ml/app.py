@@ -8,7 +8,8 @@ Location rules live in the *only* added repository file: rules/uiowa.json.
 Additional locations can later be added under its ``locations`` key. The model
 classifier is independent of the location-specific disposal decision.
 
-To run locally: python -m uvicorn app:app --host 127.0.0.1 --port 8000 --reload
+The main server (server/server.py, started with ./run.sh) serves this /classify.
+To run only the classifier: cd ml && python -m uvicorn app:app --port 8000 --reload
 """
 import io
 import json
@@ -18,7 +19,6 @@ import time
 from pathlib import Path
 
 import torch
-import torch.nn as nn
 import torch.nn.functional as F
 from torchvision import transforms
 from model_utils import build_model

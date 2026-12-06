@@ -1,6 +1,17 @@
+"""PC barcode prototype: webcam -> barcode -> product lookup -> server.
+
+Reads UPC/EAN barcodes with OpenCV + pyzbar, looks the product up in Open Food
+Facts (then UPCitemdb), guesses its material from the product text, and posts
+the result to the Smart Sort server's /api/scan so it appears on the dashboard.
+
+Run with the server up (./run.sh):  python prototypes/pc_proto_barcode.py
+Set SMARTSORT_SERVER_URL if the server is on another machine.
+"""
+import os
+import time
+
 import cv2
 import requests
-import time
 from pyzbar.pyzbar import decode, ZBarSymbol
 
 # Iowa City Logic Mapping
@@ -39,10 +50,12 @@ def determine_material(text_data):
     return None
 
 def lookup_barcode(barcode_data):
-    """Queries Open Food Facts first, falls back to UPCitemdb."""
-    
-    # Add this line to initialize the variable with a default value
-    found_name = "Unknown Item"
+    """Queries Open Food Facts first, falls back to UPCitemdb.
+
+    Returns (name, material), (name, "unknown") if the product was found but its
+    material wasn't, or (None, None) if neither service knows the barcode.
+    """
+    found_name = "Unknown Item"   # replaced if Open Food Facts knows the product
     
     # Pad 12-digit UPCs to 13 digits (EAN-13) for Open Food Facts compatibility
     off_barcode = barcode_data.zfill(13) if len(barcode_data) == 12 else barcode_data
@@ -77,11 +90,9 @@ def lookup_barcode(barcode_data):
                 
                 # If OFF finds the item but no material, hold the name for fallback
                 found_name = name
-            else:
-                found_name = "Unknown Item"
     except requests.exceptions.RequestException:
-        found_name = "Unknown Item"
-        
+        pass  # network trouble: try UPCitemdb instead
+
     # 2. UPCitemdb API (Free Trial Endpoint)
     upc_url = f"https://api.upcitemdb.com/prod/trial/lookup?upc={barcode_data}"
     try:
@@ -95,10 +106,7 @@ def lookup_barcode(barcode_data):
                 search_text = f"{name} {item.get('description', '')}"
                 material = determine_material(search_text)
                 
-                if material:
-                    return name, material
-                else:
-                    return name, "unknown" 
+                return name, material or "unknown"
     except requests.exceptions.RequestException:
         pass
         

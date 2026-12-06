@@ -1,7 +1,30 @@
 
+// Scan flow: proximity -> countdown -> photo -> classify -> show -> review -> save.
+//
+//   1. demo_flow_update()/demo_flow_start_scan(): someone is in the camera
+//      zone, so show a 3-second countdown.
+//   2. step_analyze(): capture a JPEG and start classifier_task.
+//   3. classifier_task (background): stream the JPEG to POST /classify, queue
+//      the result, then hand the JPEG to image_upload_task.
+//   4. poll_classifier_result() (UI loop): show recycle / trash / special
+//      disposal / manual review.
+//   5. image_upload_task (background): POST /api/image, queue the returned
+//      Supabase image_path.
+//   6. on_feedback() (UI loop): the user confirmed or corrected the result.
+//      Once the image_path is known, save_review_task POSTs everything to
+//      /api/transactions/finalize, which writes the `transactions` row.
+//
+// Threading: network calls run in FreeRTOS tasks so the LVGL screen never
+// freezes. Tasks hand results back through one-slot queues that LVGL timers
+// poll. Every scan gets a new flow_generation number, and results carrying an
+// older number are ignored (the user walked away and a new scan started).
+//
+// Server address: SERVER_HOST / SERVER_PORT in secrets.h (see server_config.h).
+
 #include "app/demo_flow.h"
 #include "ui/ui.h"
 #include "sensors/camera.h"
+#include "app/server_config.h"
 #if defined(ARDUINO)
 #include "sensors/proximity.h"
 #endif
@@ -23,9 +46,6 @@
 // ---------------------------------------------------------------------------
 // Classifier configuration
 // ---------------------------------------------------------------------------
-
-static const char* CLASSIFIER_URL =
-    "http://10.67.162.143:8001/classify";
 
 static const char* MULTIPART_BOUNDARY =
     "----SmartSortBoundary7MA4YWxkTrZu0gW";
@@ -82,7 +102,6 @@ struct ClassificationResult {
 
     char classification[32];
     char material[48];
-    char image_path[256];
 
     float confidence;
     float latency_ms;
@@ -94,13 +113,9 @@ struct ImageUploadResult {
     char image_path[256];
 };
 
-struct ClassificationRequest {
-    uint32_t generation;
-    uint8_t* jpeg_data;
-    size_t jpeg_size;
-};
-
-struct ImageUploadRequest {
+// A captured photo handed to a background task. The task that holds it owns
+// (and eventually frees) both the struct and the JPEG buffer.
+struct JpegJob {
     uint32_t generation;
     uint8_t* jpeg_data;
     size_t jpeg_size;
@@ -232,13 +247,9 @@ static bool classify_image(
     WiFiClient client;
     client.setTimeout(15000);
 
-    constexpr uint16_t CLASSIFIER_PORT = 8001;
-
-    IPAddress classifier_ip(10, 67, 162, 143);
-
     Serial.println("[API] Connecting to classifier...");
 
-    if (!client.connect(classifier_ip, CLASSIFIER_PORT)) {
+    if (!client.connect(SERVER_HOST, SERVER_PORT)) {
         Serial.println("[API] ERROR: Could not connect to classifier.");
         return false;
     }
@@ -284,7 +295,7 @@ static bool classify_image(
         request_headers,
         sizeof(request_headers),
         "POST /classify HTTP/1.1\r\n"
-        "Host: 10.67.162.143:8001\r\n"
+        "Host: " SERVER_HOST_PORT "\r\n"
         "Content-Type: multipart/form-data; boundary=%s\r\n"
         "Content-Length: %u\r\n"
         "Connection: close\r\n"
@@ -461,8 +472,7 @@ static bool upload_image(
     WiFiClient client;
     HTTPClient http;
 
-    const char* IMAGE_URL =
-        "http://10.67.162.143:8000/api/image";
+    const char* IMAGE_URL = SERVER_BASE_URL "/api/image";
 
     http.setConnectTimeout(5000);
     http.setTimeout(15000);
@@ -492,37 +502,20 @@ static bool upload_image(
         Serial.println("[IMAGE] Server response:");
         Serial.println(response);
 
-        int key_position = response.indexOf("\"image_path\"");
+        cJSON* root = cJSON_Parse(response.c_str());
+        cJSON* path = cJSON_GetObjectItemCaseSensitive(root, "image_path");
 
-        if (key_position >= 0) {
-            int colon_position = response.indexOf(':', key_position);
-            int start_quote = response.indexOf('"', colon_position + 1);
-            int end_quote = response.indexOf('"', start_quote + 1);
+        if (cJSON_IsString(path) &&
+            path->valuestring[0] != '\0' &&
+            strlen(path->valuestring) < image_path_size) {
 
-            if (start_quote >= 0 && end_quote > start_quote) {
-                String path = response.substring(
-                    start_quote + 1,
-                    end_quote
-                );
+            strlcpy(image_path, path->valuestring, image_path_size);
+            success = true;
 
-                if (path.length() > 0 &&
-                    path.length() < image_path_size) {
-
-                    strlcpy(
-                        image_path,
-                        path.c_str(),
-                        image_path_size
-                    );
-
-                    success = true;
-
-                    Serial.printf(
-                        "[IMAGE] Stored image path: %s\n",
-                        image_path
-                    );
-                }
-            }
+            Serial.printf("[IMAGE] Stored image path: %s\n", image_path);
         }
+
+        cJSON_Delete(root);  // safe on nullptr
 
         if (!success) {
             Serial.println("[IMAGE] ERROR: Could not read image_path.");
@@ -548,8 +541,8 @@ static bool upload_image(
 // ---------------------------------------------------------------------------
 
 static void image_upload_task(void* parameter) {
-    ImageUploadRequest* request =
-        static_cast<ImageUploadRequest*>(parameter);
+    JpegJob* request =
+        static_cast<JpegJob*>(parameter);
 
     ImageUploadResult result = {};
 
@@ -593,8 +586,8 @@ static void image_upload_task(void* parameter) {
 // ---------------------------------------------------------------------------
 
 static void classifier_task(void* parameter) {
-    ClassificationRequest* request =
-        static_cast<ClassificationRequest*>(parameter);
+    JpegJob* request =
+        static_cast<JpegJob*>(parameter);
 
     ClassificationResult result = {};
 
@@ -630,80 +623,37 @@ static void classifier_task(void* parameter) {
     }
 
     if (result.success) {
-        // Transfer JPEG ownership to the separate upload task.
-        ImageUploadRequest* upload_request =
-            static_cast<ImageUploadRequest*>(
-                malloc(sizeof(ImageUploadRequest))
-            );
+        // Hand the same job (and its JPEG) to the upload task, which frees it
+        // and releases classifier_busy when the upload finishes.
+        BaseType_t task_created = xTaskCreate(
+            image_upload_task,
+            "ImageUploadTask",
+            8192,
+            request,
+            0,
+            nullptr
+        );
 
-        if (upload_request != nullptr) {
-            upload_request->generation = request->generation;
-            upload_request->jpeg_data = request->jpeg_data;
-            upload_request->jpeg_size = request->jpeg_size;
-
-            // The upload task now owns the JPEG.
-            request->jpeg_data = nullptr;
-
-            BaseType_t task_created = xTaskCreate(
-                image_upload_task,
-                "ImageUploadTask",
-                8192,
-                upload_request,
-                0,
-                nullptr
-            );
-
-            if (task_created != pdPASS) {
-                Serial.println(
-                    "[IMAGE] ERROR: Could not create upload task."
-                );
-
-                free(upload_request->jpeg_data);
-                free(upload_request);
-
-                ImageUploadResult failed_result = {};
-                failed_result.generation = request->generation;
-                failed_result.success = false;
-
-                if (image_upload_result_queue != nullptr) {
-                    xQueueOverwrite(
-                        image_upload_result_queue,
-                        &failed_result
-                    );
-                }
-
-                classifier_busy = false;
-            } else {
-                Serial.println(
-                    "[IMAGE] Image upload handed to background task."
-                );
-            }
+        if (task_created == pdPASS) {
+            Serial.println("[IMAGE] Image upload handed to background task.");
+            request = nullptr;
         } else {
-            Serial.println(
-                "[IMAGE] ERROR: Could not allocate upload request."
-            );
+            Serial.println("[IMAGE] ERROR: Could not create upload task.");
 
-            free(request->jpeg_data);
-            request->jpeg_data = nullptr;
-
+            // Tell the UI there will be no image path, so a pending review
+            // save is not left waiting forever.
             ImageUploadResult failed_result = {};
             failed_result.generation = request->generation;
             failed_result.success = false;
 
             if (image_upload_result_queue != nullptr) {
-                xQueueOverwrite(
-                    image_upload_result_queue,
-                    &failed_result
-                );
+                xQueueOverwrite(image_upload_result_queue, &failed_result);
             }
 
             classifier_busy = false;
         }
     } else {
         // No image upload is needed after a failed classification.
-        free(request->jpeg_data);
-        request->jpeg_data = nullptr;
-
         classifier_busy = false;
     }
 
@@ -717,8 +667,11 @@ static void classifier_task(void* parameter) {
         );
     }
 
-    // The JPEG is either owned by the upload task or has been freed.
-    free(request);
+    // Still ours if it was not handed to the upload task.
+    if (request != nullptr) {
+        free(request->jpeg_data);
+        free(request);
+    }
 
     Serial.println("[API] Classifier task finished.");
 
@@ -747,9 +700,9 @@ static void start_classifier(uint8_t* jpeg_data, size_t jpeg_size) {
         return;
     }
 
-    ClassificationRequest* request =
-        static_cast<ClassificationRequest*>(
-            malloc(sizeof(ClassificationRequest))
+    JpegJob* request =
+        static_cast<JpegJob*>(
+            malloc(sizeof(JpegJob))
         );
 
     if (request == nullptr) {
@@ -1102,8 +1055,7 @@ static void save_review_task(void* parameter) {
     http.setConnectTimeout(5000);
     http.setTimeout(10000);
 
-    const char* url =
-        "http://10.67.162.143:8000/api/transactions/finalize";
+    const char* url = SERVER_BASE_URL "/api/transactions/finalize";
 
     if (!http.begin(client, url)) {
         Serial.println("[Database] ERROR: Could not initialize HTTP.");
