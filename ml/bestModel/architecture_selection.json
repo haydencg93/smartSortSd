@@ -6,64 +6,64 @@
     {
       "architecture": "mobilenet_v2",
       "screen_epochs": 8,
-      "validation_macro_f1": 0.8477980987011541,
-      "validation_accuracy": 0.8445734702992407,
-      "cpu_batch1_latency_ms": 30.350864166666724
+      "validation_macro_f1": 0.8047485782224003,
+      "validation_accuracy": 0.8213488164359088,
+      "cpu_batch1_latency_ms": 33.82918153333018
     },
     {
       "architecture": "mobilenet_v3_large",
       "screen_epochs": 8,
-      "validation_macro_f1": 0.8650685725448417,
-      "validation_accuracy": 0.8602054488610987,
-      "cpu_batch1_latency_ms": 20.364017400000495
+      "validation_macro_f1": 0.8231565360947025,
+      "validation_accuracy": 0.8410004466279589,
+      "cpu_batch1_latency_ms": 21.973852200001907
     },
     {
       "architecture": "efficientnet_b0",
       "screen_epochs": 8,
-      "validation_macro_f1": 0.8612854161937694,
-      "validation_accuracy": 0.8552925413130862,
-      "cpu_batch1_latency_ms": 41.513833299995895
+      "validation_macro_f1": 0.8160470574068602,
+      "validation_accuracy": 0.8383206788744976,
+      "cpu_batch1_latency_ms": 42.325548233323694
     },
     {
       "architecture": "efficientnet_b2",
       "screen_epochs": 8,
-      "validation_macro_f1": 0.8832113455742007,
-      "validation_accuracy": 0.8780705672175079,
-      "cpu_batch1_latency_ms": 104.35403143331618
+      "validation_macro_f1": 0.8490442273328466,
+      "validation_accuracy": 0.8624385886556498,
+      "cpu_batch1_latency_ms": 95.62199800002418
     },
     {
       "architecture": "regnet_x_400mf",
       "screen_epochs": 8,
-      "validation_macro_f1": 0.8670504379702589,
-      "validation_accuracy": 0.8637784725323805,
-      "cpu_batch1_latency_ms": 25.641891433315323
+      "validation_macro_f1": 0.820689359707605,
+      "validation_accuracy": 0.8396605627512282,
+      "cpu_batch1_latency_ms": 25.711671099998057
     },
     {
       "architecture": "resnet50",
       "screen_epochs": 8,
-      "validation_macro_f1": 0.8824064779748592,
-      "validation_accuracy": 0.878517195176418,
-      "cpu_batch1_latency_ms": 108.20733099999416
+      "validation_macro_f1": 0.8498532687550002,
+      "validation_accuracy": 0.8642251004912908,
+      "cpu_batch1_latency_ms": 122.20723343334612
     }
   ],
   "candidates": [
     {
-      "architecture": "efficientnet_b2",
-      "best_epoch": 27,
-      "val_macro_f1": 0.905136518804479,
-      "val_accuracy": 0.8963823135328272,
-      "cpu_batch1_latency_ms": 89.36010086666404,
-      "parameter_count": 7710857,
-      "completed_epochs": 50
+      "architecture": "resnet50",
+      "best_epoch": 35,
+      "val_macro_f1": 0.8651339595078918,
+      "val_accuracy": 0.8767306833407771,
+      "cpu_batch1_latency_ms": 112.78057726667612,
+      "parameter_count": 23524424,
+      "completed_epochs": 45
     },
     {
-      "architecture": "resnet50",
-      "best_epoch": 24,
-      "val_macro_f1": 0.896725584584789,
-      "val_accuracy": 0.8905761500669942,
-      "cpu_batch1_latency_ms": 112.1353039000193,
-      "parameter_count": 23522375,
-      "completed_epochs": 34
+      "architecture": "efficientnet_b2",
+      "best_epoch": 30,
+      "val_macro_f1": 0.8688733445014838,
+      "val_accuracy": 0.8820902188476999,
+      "cpu_batch1_latency_ms": 96.96697503338024,
+      "parameter_count": 7712266,
+      "completed_epochs": 40
     }
   ]
 }

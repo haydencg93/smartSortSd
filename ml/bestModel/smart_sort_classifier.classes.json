@@ -1,6 +1,7 @@
 {
   "architecture": "efficientnet_b2",
   "classes": [
+    "aluminum_can",
     "battery",
     "cardboard",
     "electronics",
@@ -35,6 +36,7 @@
     "glass": "Glass",
     "paper": "Paper",
     "plastic_container": "Plastic Container",
+    "aluminum_can": "Aluminum Can",
     "metal_can": "Other materials",
     "rubber": "Other materials"
   },
@@ -45,6 +47,7 @@
     "Paper",
     "Trash",
     "Plastic Container",
+    "Aluminum Can",
     "Other materials"
   ],
   "training_min_epochs": 25,
