@@ -3,11 +3,13 @@
   python setup_data.py                        # reprocess ALL registered sources
   python setup_data.py "New Dataset Folder"   # import/move new source and reprocess ALL
   python setup_data.py "data_6class" --license MIT --allow-non-cc0
+  python setup_data.py "RealWaste" --license CC-BY-NC-SA-4.0 --allow-non-cc0 \
+      --source-url https://github.com/sam-single/realwaste --dry-run
 
 A successful import MOVES the original source directory into raw_data/sources
 (on the same drive), or copies and byte-verifies it when Windows denies rename. Nothing is permanently deleted: even unmapped HITL JSON
-and images remain intact. Prepared images live in raw_data/train and raw_data/val.
-The trained-model code reads these two folders directly.
+and images remain intact. Prepared images live in raw_data/train, raw_data/val, and raw_data/test.
+Original-photo groups are kept intact across all three splits.
 
 Source license information is declarative, not independently verified. MIT
 or unverified sources require the explicit --allow-non-cc0 opt-in. The HITL
@@ -30,12 +32,37 @@ from collections import Counter, defaultdict
 from pathlib import Path
 from PIL import Image, ImageOps, ImageChops, ImageStat
 
-# Visual item classes; broad material names are intentionally not interpreted as
-# recyclable containers. Old generic plastic/metal labels need item-level review.
-CLASSES = ('battery', 'cardboard', 'carton', 'electronics', 'glass', 'light_bulb',
-           'metal_can', 'paper', 'plastic_bag', 'plastic_container', 'rubber', 'trash')
+# Active Smart Sort item classes. Cartons are intentionally excluded from
+# this project's current classification scope; metal cans and rubber remain
+# supported only when enough independent examples are available.
+CLASSES = ('battery', 'cardboard', 'electronics', 'glass',
+           'metal_can', 'paper', 'plastic_container', 'rubber', 'trash')
 EXTENSIONS = {'.png', '.jpg', '.jpeg', '.jfif', '.webp', '.bmp', '.tif', '.tiff', '.gif'}
 HITL_URL = 'https://humansintheloop.org/resources/datasets/recycling-dataset/'
+# Attribution is stored directly in source_manifest.json/sources.json; no new
+# license README is required. UCI's RealWaste listing says CC BY 4.0, but the
+# original author's repository describes CC BY-NC-SA 4.0. Treat as the latter
+# for experiments until the rights holder resolves the conflict. Attribution
+# alone does NOT waive NonCommercial or ShareAlike restrictions.
+REALWASTE_SOURCE_URL = 'https://github.com/sam-single/realwaste'
+REALWASTE_ATTRIBUTION = {
+    'dataset': 'RealWaste',
+    'authors': 'Sam Single, Saeid Iranmanesh, Raad Raad',
+    'doi': 'https://doi.org/10.24432/C5SS4G',
+    'license_url': 'https://creativecommons.org/licenses/by-nc-sa/4.0/',
+    'original_repository': REALWASTE_SOURCE_URL,
+    'license_notice': ('UCI lists CC BY 4.0; the authors original GitHub repository '
+                       'lists CC BY-NC-SA 4.0. Use the more restrictive conditions '
+                       'until the rights holder clarifies; noncommercial use only.'),
+    'plastic_label_policy': ('RealWaste generic Plastic images are NOT automatically '
+                             'mapped to plastic_container: manually review rigid containers.'),
+}
+
+
+def is_realwaste_source(folder, source_url=''):
+    name = Path(folder).name.lower().replace('_', '').replace('-', '').replace(' ', '')
+    return 'realwaste' in name or 'realwaste' in str(source_url).lower()
+
 # Conservative allowlist: do NOT map generic 'plastic', 'metal', 'aluminum',
 # 'PET', 'other', 'mixed', 'paper pack', or 'cellulose acetate' to these classes.
 # CLICK's 'Plastic Packet' / 'Silver Foil' are everyday landfill examples.
@@ -46,17 +73,16 @@ MATERIAL_MAP = {
     'crumbled paper':'paper',
     'glass':'glass', 'glass bottle':'glass', 'brown glass':'glass',
     'green glass':'glass', 'white glass':'glass',
-    'carton':'carton', 'tetrapak':'carton', 'tetra pak':'carton',
-    'beverage carton':'carton', 'milk carton':'carton', 'juice carton':'carton',
-    'plastic container':'plastic_container', 'plastic bottle':'plastic_container',
-    'plastic cup':'plastic_container',
-    'pet bottle':'plastic_container', 'hdpe bottle':'plastic_container',
     'metal can':'metal_can', 'aluminum can':'metal_can',
     'aluminium can':'metal_can', 'steel can':'metal_can', 'tin can':'metal_can',
     'food can':'metal_can', 'beverage can':'metal_can',
-    'plastic bag':'plastic_bag', 'shopping bag':'plastic_bag',
-    'grocery bag':'plastic_bag', 'carrier bag':'plastic_bag',
-    'plastic shopping bag':'plastic_bag',
+    'plastic container':'plastic_container', 'plastic bottle':'plastic_container',
+    'plastic cup':'plastic_container',
+    'pet bottle':'plastic_container', 'hdpe bottle':'plastic_container',
+    # Flexible bags/liners are mapped directly to the single Trash target.
+    'plastic bag':'trash', 'shopping bag':'trash', 'grocery bag':'trash',
+    'carrier bag':'trash', 'plastic shopping bag':'trash',
+    'bin bag':'trash', 'garbage bag':'trash',
     'battery':'battery', 'batteries':'battery', 'battery waste':'battery', 'button battery':'battery',
     'rechargeable battery':'battery', 'lithium battery':'battery',
     'electronic device':'electronics', 'electronics':'electronics',
@@ -65,17 +91,15 @@ MATERIAL_MAP = {
     'keyboard':'electronics', 'computer mouse':'electronics', 'mouse':'electronics',
     'pcb':'electronics', 'printed circuit board':'electronics',
     'laptop':'electronics', 'computer':'electronics',
-    'light bulb':'light_bulb', 'lightbulb':'light_bulb',
-    'lamp bulb':'light_bulb',
-    'rubber':'rubber',
     'trash':'trash', 'miscellaneous trash':'trash', 'general waste':'trash',
-    'litter':'trash', 'non recyclable':'trash', 'nonrecyclable':'trash',
+    'non recyclable':'trash', 'nonrecyclable':'trash',
     'plastic packet':'trash', 'plastic wrapper':'trash',
     'plastic film':'trash', 'plastic wrap':'trash',
     # Foil and foil trays are excluded until item-level policy is confirmed.
     'straw':'trash', 'plastic straw':'trash', 'plastic utensil':'trash',
     'paper towel':'trash', 'napkin':'trash', 'tissue':'trash',
     'styrofoam':'trash', 'polystyrene':'trash', 'expanded polystyrene':'trash',
+    'rubber':'rubber',
     'thermocol':'trash', 'thermocol plate':'trash',
     'textile':'trash', 'textiles':'trash',
 }
@@ -85,6 +109,120 @@ def normalize_label(value):
     v = ' '.join(str(value).strip().lower().replace('_', ' ').replace('-', ' ').split())
     return MATERIAL_MAP.get(v)
 
+
+# Explicit Supervisely material/object combinations. The mapping is deliberately
+# narrow: generic plastic is never treated as a rigid container without an
+# accompanying, recognized object annotation.
+OBJECT_MATERIAL_MAP = {
+    ('plastic', 'bottle'): 'plastic_container',
+    ('plastic', 'largebottle'): 'plastic_container',
+    ('plastic', 'container'): 'plastic_container',
+    ('plastic', 'cup'): 'plastic_container',
+    ('plastic', 'bag'): 'trash',
+    ('plastic', 'carrierbag'): 'trash',
+    ('plastic', 'binbag'): 'trash',
+}
+
+
+def _annotation_tag_values(tags, meta_lookup=None):
+    values = {}
+    if isinstance(tags, dict):
+        for key, value in tags.items():
+            values[str(key).strip().lower()] = value
+    elif isinstance(tags, list):
+        for tag in tags:
+            if not isinstance(tag, dict):
+                continue
+            key = tag.get('name') or tag.get('tagName') or tag.get('key')
+            if not key and meta_lookup:
+                key = meta_lookup.get(str(tag.get('tagId', tag.get('id', ''))))
+            if key:
+                values[str(key).strip().lower()] = tag.get('value', tag.get('text'))
+    return values
+
+
+def _compact_tag(value):
+    return re.sub(r'[\s_-]+', '', str(value or '').strip().lower())
+
+
+def tags_to_material(tags, meta_lookup=None):
+    """Resolve explicit material tags and approved specific material/object pairs."""
+    values = _annotation_tag_values(tags, meta_lookup)
+    material = values.get('material')
+    object_name = values.get('object')
+    if material is not None and object_name is not None:
+        mapped = OBJECT_MATERIAL_MAP.get((_compact_tag(material), _compact_tag(object_name)))
+        if mapped:
+            return mapped
+    return normalize_label(material)
+
+def is_carton_tags(*tag_sets):
+    """Beverage cartons are deleted from the project, whatever their material tag says."""
+    for tags in tag_sets:
+        values = _annotation_tag_values(tags)
+        if (_compact_tag(values.get('material')) == 'tetrapak'
+                or _compact_tag(values.get('object')) == 'drinkcarton'):
+            return True
+    return False
+
+
+def _fingerprint(image):
+    image = image.convert('RGB')
+    return dhash(image), image.resize((32, 32)).tobytes()
+
+
+def _annotation_key(annotation):
+    return str(annotation).replace('\\', '/').rsplit('/', 1)[-1].lower()
+
+
+def _matches_any(image, candidates):
+    """True when image is visually the same crop (tolerates JPEG re-saving)."""
+    if not candidates:
+        return False
+    fp, thumb = _fingerprint(image)
+    mine = Image.frombytes('RGB', (32, 32), thumb)
+    return any((fp ^ other_fp).bit_count() <= 6 and max(ImageStat.Stat(ImageChops.difference(
+        mine, Image.frombytes('RGB', (32, 32), other))).rms) <= 12.0
+        for other_fp, other in candidates)
+
+
+def collect_excluded_crops(source_infos):
+    """Fingerprint raw carton and unmapped annotated crops before any source is imported.
+
+    Older prepared archives hold the same crops under another label (usually Trash).
+    """
+    cartons, unmapped = defaultdict(list), defaultdict(list)
+    for info in source_infos:
+        if info['kind'] != 'supervisely':
+            continue
+        root = Path(info['path'])
+        for ann_file in sorted(root.rglob('ann/*.json')):
+            try:
+                ann = json.loads(ann_file.read_text(encoding='utf-8-sig'))
+                objects = [o for o in ann.get('objects', []) if isinstance(o, dict)]
+            except (ValueError, UnicodeError, AttributeError):
+                continue
+            img_path = locate_image(root, ann_file.name[:-5], ann_file.parent.parent)
+            if img_path is None:
+                continue
+            for obj in objects:
+                tags = (obj.get('tags', []), obj.get('attributes', {}))
+                carton = is_carton_tags(*tags) or (len(objects) == 1 and is_carton_tags(ann.get('tags', [])))
+                mapped = (tags_to_material(tags[0]) or tags_to_material(tags[1])
+                          or normalize_label(obj.get('classTitle')))
+                if not carton and mapped:
+                    continue
+                points = obj.get('points', {}).get('exterior')
+                try:
+                    xs, ys = [float(p[0]) for p in points], [float(p[1]) for p in points]
+                    crop = extract_crop(img_path, (min(xs), min(ys), max(xs), max(ys)))
+                except (ValueError, TypeError, IndexError, OSError):
+                    continue
+                if crop is not None:
+                    (cartons if carton else unmapped)[_annotation_key(ann_file)].append(_fingerprint(crop))
+    return cartons, unmapped
+
+
 def sha256_bytes(data): return hashlib.sha256(data).hexdigest()
 
 def dhash(image):
@@ -93,22 +231,6 @@ def dhash(image):
     pixels = list(im.tobytes())
     return sum((1 << (y*8+x)) for y in range(8) for x in range(8)
                if pixels[y*9+x] > pixels[y*9+x+1])
-
-def tags_to_material(tags, meta_lookup=None):
-    """Require a MATERIAL field. Don't use 'object' or 'brand' as material."""
-    if isinstance(tags, dict):
-        for k, value in tags.items():
-            if str(k).strip().lower() == 'material':
-                return normalize_label(value)
-    if isinstance(tags, list):
-        for tag in tags:
-            if not isinstance(tag, dict): continue
-            key = tag.get('name') or tag.get('tagName') or tag.get('key')
-            if not key and meta_lookup:
-                key = meta_lookup.get(str(tag.get('tagId', tag.get('id', ''))))
-            if str(key).lower() == 'material':
-                return normalize_label(tag.get('value', tag.get('text')))
-    return None
 
 def locate_image(root, candidate, parent=None):
     candidate = str(candidate).replace('\\', '/')
@@ -199,9 +321,18 @@ def supervisely_records(root, counters):
             # instead record a recognized material directly in classTitle.
             # Specific annotated object names beat generic materials, never
             # infer a plastic bottle from a plain "plastic" material tag.
-            material = (normalize_label(obj.get('classTitle'))
-                        or tags_to_material(obj.get('tags', []), lookup)
-                        or tags_to_material(obj.get('attributes', {}), lookup))
+            # Supervisely projects may use a broad annotation class such as
+            # `litter` for every photographed object. Prefer the explicit
+            # material/object annotations; never let a generic container class
+            # override a more specific material label or turn ambiguous plastic
+            # into Trash by fallback.
+            if is_carton_tags(obj.get('tags', []), obj.get('attributes', {})) or (
+                    len(objects) == 1 and is_carton_tags(ann.get('tags', []))):
+                counters['cartons_excluded'] += 1
+                continue
+            material = (tags_to_material(obj.get('tags', []), lookup)
+                        or tags_to_material(obj.get('attributes', {}), lookup)
+                        or normalize_label(obj.get('classTitle')))
             # An image-level material tag is safe only for one annotated object:
             # otherwise it could incorrectly label multiple distinct materials.
             if not material and len(objects) == 1:
@@ -605,7 +736,7 @@ def original_records(root, counters):
     root = root.resolve()
     if not root.is_dir():
         raise ValueError(f'Original image directory does not exist: {root}')
-    split_roots = [root / split for split in ('train', 'val') if (root / split).is_dir()]
+    split_roots = [root / split for split in ('train', 'val', 'test') if (root / split).is_dir()]
     search_roots = split_roots or [root]
     found = 0
     for base in search_roots:
@@ -625,6 +756,67 @@ def original_records(root, counters):
                          'val/<class>, or <class> subfolders')
 
 
+def prepared_bundle_records(root, counters):
+    """Read a prior Smart Sort prepared bundle while preserving its source-photo IDs.
+
+    The manifest is essential: scanning the class folders alone would lose the
+    original-photo grouping and could put sibling crops into different splits.
+    """
+    root = Path(root).resolve()
+    manifest_path = root / 'source_manifest.json'
+    if not manifest_path.is_file():
+        raise ValueError(f'Prepared dataset is missing its source manifest: {manifest_path}')
+    manifest = json.loads(manifest_path.read_text(encoding='utf-8-sig'))
+    rows = manifest.get('records')
+    if not isinstance(rows, list) or not rows:
+        raise ValueError('Prepared dataset source manifest has no image records')
+    yielded = 0
+    skipped_unmapped = 0
+    for row in rows:
+        if not isinstance(row, dict):
+            counters['prepared_invalid_manifest_records'] += 1
+            continue
+        source_label = row.get('label')
+        target_label = normalize_label(source_label)
+        if target_label not in CLASSES:
+            skipped_unmapped += 1
+            continue
+        split = str(row.get('split', '')).lower()
+        filename = row.get('file')
+        origin = row.get('origin')
+        if split not in {'train', 'val', 'valid', 'validation', 'test'}:
+            counters['prepared_invalid_split_records'] += 1
+            continue
+        if not isinstance(filename, str) or not filename or Path(filename).name != filename:
+            counters['prepared_invalid_manifest_paths'] += 1
+            continue
+        if not isinstance(origin, str) or not origin.strip():
+            raise ValueError('Prepared manifest is missing original-photo identity; '
+                             'refusing an import that could leak crops between splits.')
+        folder_split = 'val' if split in {'valid', 'validation'} else split
+        image_path = (root / folder_split / str(source_label) / filename).resolve()
+        if not image_path.is_relative_to(root) or not image_path.is_file():
+            counters['prepared_missing_images'] += 1
+            continue
+        try:
+            with Image.open(image_path) as opened:
+                image = ImageOps.exif_transpose(opened).convert('RGB')
+        except (OSError, ValueError):
+            counters['unreadable_images'] += 1
+            continue
+        source = str(row.get('source') or 'Prepared Smart Sort archive')
+        annotation = str(row.get('annotation') or filename)
+        # The source material is normalized to the current model target here.
+        # This also folds explicitly labeled flexible bags into Trash and skips
+        # unsupported source categories without keeping obsolete output classes.
+        yield image, target_label, origin, source, annotation
+        yielded += 1
+    counters['prepared_manifest_records_read'] += yielded
+    counters['prepared_manifest_records_skipped_unmapped'] += skipped_unmapped
+    if not yielded:
+        raise ValueError('Prepared dataset produced no usable images after applying the current taxonomy.')
+
+
 def audit_labels(folder, output):
     """Inventory raw Supervisely labels without loading a single image.
 
@@ -638,6 +830,8 @@ def audit_labels(folder, output):
     all_class_titles = Counter()
     unmapped_class_titles = Counter()
     raw_material_values = Counter()
+    material_object_pairs = Counter()
+    mapped_object_material_pairs = Counter()
     tag_names = Counter()
     parsed = 0
     unreadable = 0
@@ -660,19 +854,16 @@ def audit_labels(folder, output):
             raw_title = str(obj.get('classTitle') or '<missing>')
             all_class_titles[raw_title] += 1
             tags = obj.get('tags', [])
-            if isinstance(tags, list):
-                for t in tags:
-                    if not isinstance(t, dict):
-                        continue
-                    key = t.get('name') or t.get('tagName') or t.get('key') or ('tagId=' + str(t['tagId']) if 'tagId' in t else '<unknown>')
-                    tag_names[str(key)] += 1
-                    if str(key).strip().lower() == 'material':
-                        raw_material_values[str(t.get('value', t.get('text', '<missing>')))] += 1
-            elif isinstance(tags, dict):
-                for k, v in tags.items():
-                    tag_names[str(k)] += 1
-                    if str(k).strip().lower() == 'material':
-                        raw_material_values[str(v)] += 1
+            tag_values = _annotation_tag_values(tags)
+            if 'material' in tag_values:
+                raw_material_values[str(tag_values['material'])] += 1
+            if 'material' in tag_values and 'object' in tag_values:
+                pair = (_compact_tag(tag_values['material']), _compact_tag(tag_values['object']))
+                material_object_pairs[pair] += 1
+                if pair in OBJECT_MATERIAL_MAP:
+                    mapped_object_material_pairs[pair] += 1
+            for key in tag_values:
+                tag_names[str(key)] += 1
             attrs = obj.get('attributes', {})
             mat = tags_to_material(tags) or tags_to_material(attrs) or normalize_label(obj.get('classTitle'))
             if mat is None and len(ann.get('objects', [])) == 1:
@@ -688,7 +879,9 @@ def audit_labels(folder, output):
         'unmapped_class_titles': dict(unmapped_class_titles.most_common()),
         'raw_material_tag_values': dict(raw_material_values.most_common()),
         'tag_keys': dict(tag_names.most_common()),
-        'warning': 'Audit counts labels, not valid image crops. Unknown classes are not automatically classified as trash.',
+        'material_object_combinations': {f'{material}+{obj}': count for (material, obj), count in material_object_pairs.most_common()},
+        'recognized_specific_combinations': {f'{material}+{obj}': count for (material, obj), count in mapped_object_material_pairs.most_common()},
+        'warning': 'Audit counts labels, not valid image crops. Unrecognized objects are not automatically classified as trash.',
     }
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps(info, indent=2), encoding='utf-8')
@@ -701,6 +894,9 @@ def audit_labels(folder, output):
 
 def infer_kind(folder):
     """Identify the existing import type, keeping COCO/YOLO out of ImageFolder."""
+    if ((folder / 'source_manifest.json').is_file()
+            and (folder / 'train').is_dir() and (folder / 'val').is_dir()):
+        return 'prepared_class_folders'
     if next(_dwsd_split_dirs(folder), None) is not None:
         return 'dwsd_masks'
     if next(folder.rglob('ann/*.json'),None) is not None:
@@ -722,14 +918,37 @@ def infer_kind(folder):
 def license_for(folder, supplied, allow_non_cc0):
     """Record provenance; never infer license from anonymous class folders."""
     kind = infer_kind(folder)
-    if supplied:
+    inherited_sources = []
+    manifest_declares_opt_in = False
+    if kind == 'prepared_class_folders':
+        prepared_manifest = json.loads((folder / 'source_manifest.json').read_text(encoding='utf-8-sig'))
+        inherited_sources = prepared_manifest.get('sources', [])
+        policy = str(prepared_manifest.get('license_policy', ''))
+        manifest_declares_opt_in = ('explicitly allowed' in policy and bool(inherited_sources))
+        if not inherited_sources:
+            raise ValueError('Prepared archive manifest lacks source-level license/provenance records.')
+        if supplied and supplied.upper().replace(' ', '-') not in {'MIXED', 'MIXED-PROVENANCE'}:
+            raise ValueError('A prepared archive contains multiple inherited source licenses. '
+                             'Do not relabel it with --license; its source_manifest.json is authoritative.')
+        if not manifest_declares_opt_in:
+            raise ValueError('Prepared archive manifest does not document the original non-CC0 opt-in. '
+                             'Review its source licenses before importing it.')
+        license_name = 'MIXED-PROVENANCE'
+    elif supplied:
         license_name = supplied.upper().replace(' ', '-')
     elif kind == 'supervisely' and ('litterati' in folder.name.lower()
                                   or 'humans in the loop' in folder.name.lower()):
         license_name = 'CC0'  # Publisher-declared for this particular dataset.
     else:
         license_name = 'UNVERIFIED'
-    if license_name not in ('CC0', 'CC0-1.0', 'PUBLIC-DOMAIN') and not allow_non_cc0:
+    if is_realwaste_source(folder):
+        # Do not permit an accidentally permissive CC0/CC-BY claim for RealWaste.
+        if license_name != 'CC-BY-NC-SA-4.0':
+            raise ValueError('RealWaste has conflicting UCI/original-source licenses; '
+                             'use --license CC-BY-NC-SA-4.0 with --allow-non-cc0 '
+                             'until the rights holder clarifies.')
+    if (license_name not in ('CC0', 'CC0-1.0', 'PUBLIC-DOMAIN')
+            and not allow_non_cc0 and not manifest_declares_opt_in):
         raise ValueError(f'{folder.name}: license {license_name} is not verified CC0. '
                          'For old MIT TrashNet data use --license MIT --allow-non-cc0; '
                          'for independently verified CC0 data use --license CC0.')
@@ -765,7 +984,10 @@ def _read_registered_sources(root, allow_non_cc0):
             found.append({'path': directory, 'folder': directory.name,
                           'license': lic, 'kind': kind,
                           'source_url': meta.get('source_url', ''),
-                          'non_cc0_opt_in': bool(meta.get('non_cc0_opt_in', False))})
+                          'non_cc0_opt_in': bool(meta.get('non_cc0_opt_in', False)),
+                          'attribution': meta.get('attribution',
+                              REALWASTE_ATTRIBUTION if is_realwaste_source(directory, meta.get('source_url','')) else {}),
+                          'inherited_sources': meta.get('inherited_sources', [])})
     return found
 
 
@@ -781,7 +1003,7 @@ def _unique_destination(root, name):
 
 
 def _install_prepared(source, destination):
-    """Publish a prepared entry, tolerating Windows USB directory-rename denials.
+    """Publish a prepared entry, tolerating Windows directory-rename denials.
 
     Windows occasionally refuses directory renames on removable media even when
     there is no conflicting destination. In that case copy the staged directory
@@ -820,25 +1042,25 @@ def _install_prepared(source, destination):
 def _publish(stage, root):
     """Publish prepared data with rollback, preserving original sources.
 
-    On Windows, renaming a staged nonempty directory to raw_data/val can return
+    On Windows, renaming a staged nonempty directory to raw_data/val or raw_data/test can return
     WinError 5 even after moving the previous directory to a backup. A verified
-    copy fallback handles that specific removable-drive behavior.
+    copy fallback handles platform-specific directory rename restrictions.
     """
     backup = root / '.previous_prepared'
     if backup.exists():
         raise ValueError(
             f'Interrupted backup found at {backup}. Do NOT delete it: inspect '
-            'its train/val folders before trying to publish again.')
+            'its train/val/test folders before trying to publish again.')
     backup.mkdir()
     moved_old = []
     installed = []
     try:
-        for name in ('train', 'val', 'source_manifest.json'):
+        for name in ('train', 'val', 'test', 'source_manifest.json'):
             current = root / name
             if current.exists():
                 os.replace(current, backup / name)
                 moved_old.append(name)
-        for name in ('train', 'val', 'source_manifest.json'):
+        for name in ('train', 'val', 'test', 'source_manifest.json'):
             target = root / name
             # Record BEFORE attempting installation so a partially copied
             # folder is removed and old data can be rolled back.
@@ -865,7 +1087,7 @@ def _publish(stage, root):
                 recovery_errors.append(f'could not restore original {name}: {error}')
         if recovery_errors:
             raise RuntimeError(
-                f'Preparing new train/val failed ({cause}). Automatic rollback '
+                f'Preparing new train/val/test failed ({cause}). Automatic rollback '
                 f'was incomplete: {"; ".join(recovery_errors)}. The backup '
                 f'is kept at {backup}; do NOT delete it.') from cause
         raise
@@ -929,8 +1151,8 @@ def prepare(raw_data=Path('raw_data'), add=None, license_name=None,
     Called from setup_data.py or train_data.py. No deletion of external source.
     """
     raw_data = Path(raw_data).resolve()
-    if not 0 < val_fraction < 0.5:
-        raise ValueError('Validation fraction must be greater than 0 and less than 0.5')
+    if not math.isclose(val_fraction, 0.20, abs_tol=1e-9):
+        raise ValueError('Smart Sort uses a fixed 60/20/20 split; --val-fraction must remain 0.20')
     if add:
         add = Path(add).resolve()
         if not add.is_dir():
@@ -938,17 +1160,20 @@ def prepare(raw_data=Path('raw_data'), add=None, license_name=None,
         # One-time adoption of an old raw_data/dataset-resized folder is safe;
         # never let an import swallow raw_data itself or prepared output folders.
         legacy_child = add.parent == raw_data and add.name not in {
-            'train', 'val', 'sources', '.previous_prepared'
+            'train', 'val', 'test', 'sources', '.previous_prepared'
         }
         if add == raw_data or add in raw_data.parents or (
                 raw_data in add.parents and not legacy_child):
             raise ValueError('New dataset must be outside raw_data, except for a '
                              'direct legacy source folder such as raw_data/dataset-resized')
         kind, lic = license_for(add, license_name, allow_non_cc0)
+        if is_realwaste_source(add, source_url) and lic != 'CC-BY-NC-SA-4.0':
+            raise ValueError('RealWaste must be declared as CC-BY-NC-SA-4.0 '
+                             'until the original author and UCI clarify the license.')
         if raw_data.exists() and os.stat(add).st_dev != os.stat(raw_data).st_dev:
             raise ValueError('New dataset and raw_data must be on the same drive. '
-                             'Move the source to the D: drive before importing; '
-                             'this prevents risky cross-drive copy-and-delete behavior.')
+                             'Keep both under the Smart Sort repository on C: to '
+                             'avoid unsafe cross-drive moves.')
     raw_data.mkdir(parents=True, exist_ok=True)
     sources_dir = raw_data / 'sources'
     sources_dir.mkdir(exist_ok=True)
@@ -958,10 +1183,18 @@ def prepare(raw_data=Path('raw_data'), add=None, license_name=None,
     upcoming = None
     if add:
         dest = _unique_destination(sources_dir, add.name)
+        inherited_sources = []
+        manifest_opt_in = False
+        if kind == 'prepared_class_folders':
+            prepared_manifest = json.loads((add / 'source_manifest.json').read_text(encoding='utf-8-sig'))
+            inherited_sources = prepared_manifest.get('sources', [])
+            manifest_opt_in = 'explicitly allowed' in str(prepared_manifest.get('license_policy', ''))
         upcoming = {'path': add, 'folder': dest.name, 'license': lic,
                     'kind': kind, 'source_url': source_url,
-                    'non_cc0_opt_in': bool(allow_non_cc0 and lic not in
-                                            ('CC0', 'CC0-1.0', 'PUBLIC-DOMAIN'))}
+                    'non_cc0_opt_in': bool((allow_non_cc0 or manifest_opt_in) and lic not in
+                                            ('CC0', 'CC0-1.0', 'PUBLIC-DOMAIN')),
+                    'attribution': REALWASTE_ATTRIBUTION if is_realwaste_source(add, source_url) else {},
+                    'inherited_sources': inherited_sources}
     source_infos = registered + ([upcoming] if upcoming else [])
     if not source_infos:
         raise ValueError('No sources in raw_data/sources yet. Import your original '
@@ -976,7 +1209,7 @@ def prepare(raw_data=Path('raw_data'), add=None, license_name=None,
     origin_records = defaultdict(list)
     class_counts = Counter()
     hash_buckets = defaultdict(set)
-    # Stage on D: inside raw_data to avoid filling the C: drive.
+    # Stage in the selected raw_data directory on the same drive.
     with tempfile.TemporaryDirectory(prefix='.setup_stage_', dir=raw_data) as tmp:
         stage = Path(tmp) / 'prepared'
         scratch = stage / '.unsplit'
@@ -990,6 +1223,12 @@ def prepare(raw_data=Path('raw_data'), add=None, license_name=None,
                 counters['unmapped_material'] += 1
                 return
             image = image.convert('RGB')
+            key = _annotation_key(annotation)
+            if _matches_any(image, carton_crops.get(key)):
+                counters['carton_copies_removed'] += 1
+                return
+            if label == 'trash' and _matches_any(image, unmapped_crops.get(key)):
+                counters['unmapped_litterati_kept_as_trash_from_archive'] += 1
             digest = hashlib.sha256(f'{image.width}x{image.height}:'.encode('ascii')
                                     + image.tobytes()).hexdigest()
             if digest in records:
@@ -1028,10 +1267,17 @@ def prepare(raw_data=Path('raw_data'), add=None, license_name=None,
             for j, part in enumerate(parts):
                 hash_buckets[(j, part)].add(digest)
 
+        carton_crops, unmapped_crops = collect_excluded_crops(source_infos)
         for info in source_infos:
             path = info['path']
             print(f'Reading {path} ({info["kind"]}, {info["license"]})', flush=True)
-            if info['kind'] in ('supervisely', 'coco', 'yolo', 'labelme', 'dwsd_masks'):
+            if info['kind'] == 'prepared_class_folders':
+                previous_read_count = counters.get('prepared_manifest_records_read', 0)
+                for crop, material, origin, source, annotation in prepared_bundle_records(path, counters):
+                    add_image(crop, material, origin, source, annotation)
+                imported_records = counters.get('prepared_manifest_records_read', 0) - previous_read_count
+                accepted_by_source[f'{info["folder"]} ({info["license"]})'] += imported_records
+            elif info['kind'] in ('supervisely', 'coco', 'yolo', 'labelme', 'dwsd_masks'):
                 readers = {'supervisely':hitl_records, 'coco':coco_records, 'yolo':yolo_records,
                            'labelme':labelme_records, 'dwsd_masks':dwsd_records}
                 for img_path, material, rect, annotation in readers[info['kind']](path, counters):
@@ -1080,39 +1326,18 @@ def prepare(raw_data=Path('raw_data'), add=None, license_name=None,
                              f'original images each. Available: {dict(class_counts)}; '
                              f'undercounted: {too_few}')
 
-        rng = random.Random(seed)
-        origins = sorted(origin for origin, digests in origin_records.items() if digests)
-        rng.shuffle(origins)
-        by_origin = {origin: Counter(records[d]['label'] for d in digests)
-                     for origin, digests in origin_records.items() if digests}
-        target = {label: max(1, round(class_counts[label] * val_fraction)) for label in classes}
-        val_count = Counter()
-        val_origins = set()
-        for label in sorted(target, key=lambda c: class_counts[c]):
-            while val_count[label] < target[label]:
-                candidates = []
-                for origin in origins:
-                    if origin in val_origins or not by_origin[origin][label]:
-                        continue
-                    group = by_origin[origin]
-                    if all(class_counts[c] - val_count[c] - count >= 1
-                           for c, count in group.items()):
-                        overflow = sum(max(0, val_count[c] + n - target[c])
-                                       for c, n in group.items())
-                        candidates.append((overflow, origin))
-                if not candidates:
-                    break
-                chosen = min(candidates)[1]
-                val_origins.add(chosen)
-                val_count.update(by_origin[chosen])
-        missing_val = [c for c in classes if not 0 < val_count[c] < class_counts[c]]
-        if missing_val:
-            raise ValueError(f'Cannot make leakage-safe train/val groups for {missing_val}; '
-                             'add more independent photographs. Nothing was moved.')
+        # The split policy keeps every crop from an original photograph in one
+        # partition. Each evaluated internal class receives approximately 20%
+        # of its own examples for testing; the remaining examples are divided
+        # approximately 60/20 between training and validation. Supporting
+        # classes remain in training/validation only.
+        from split_policy import allocate_splits
+        assignment, split_summary = allocate_splits(
+            records, origin_records, classes, seed=seed, min_test_per_class=5)
 
         file_records = []
         for digest, rec in records.items():
-            split = 'val' if rec['origin'] in val_origins else 'train'
+            split = assignment[digest]
             destination = stage / split / rec['label'] / f'{digest}.jpg'
             destination.parent.mkdir(parents=True, exist_ok=True)
             os.replace(rec['path'], destination)
@@ -1121,7 +1346,7 @@ def prepare(raw_data=Path('raw_data'), add=None, license_name=None,
                                 | {'split': split, 'file': destination.name})
         scratch.rmdir()
         expected = len(file_records)
-        actual = sum(1 for split in ('train', 'val')
+        actual = sum(1 for split in ('train', 'val', 'test')
                      for _ in (stage / split).rglob('*.jpg'))
         if actual != expected:
             raise ValueError(f'Output verification failed ({actual} != {expected}). '
@@ -1129,7 +1354,9 @@ def prepare(raw_data=Path('raw_data'), add=None, license_name=None,
         source_metadata = [
             {'folder': x['folder'], 'license': x['license'],
              'kind': x['kind'], 'source_url': x.get('source_url',''),
-             'non_cc0_opt_in': x['non_cc0_opt_in']}
+             'non_cc0_opt_in': x['non_cc0_opt_in'],
+             'attribution': x.get('attribution', {}),
+             'inherited_sources': x.get('inherited_sources', [])}
             for x in source_infos]
         manifest = {
             'classes': classes,
@@ -1144,8 +1371,17 @@ def prepare(raw_data=Path('raw_data'), add=None, license_name=None,
             'minimum_class_images': min_class_images,
             'minimum_independent_origins': min_class_origins,
             'dedup_and_skipped': dict(counters),
-            'split_counts': {'train': dict(class_counts - val_count),
-                             'val': dict(val_count)},
+            'split_summary': split_summary,
+            'split_counts': split_summary['split_counts'],
+            'testing_policy': {
+                'scope': 'six partner-facing reporting categories',
+                'fraction': 'approximately 20% of each evaluated internal class',
+                'internal_test_targets': split_summary['test_target_counts'],
+                'internal_test_actual': split_summary['test_actual_counts'],
+                'reporting_actual_counts': split_summary['test_reporting_actual_counts'],
+                'display_merges': {'battery': 'electronics'},
+                'supporting_classes': 'train/validation only; not represented in the focused test set'
+            },
             'records': file_records,
         }
         (stage / 'source_manifest.json').write_text(json.dumps(manifest, indent=2),
@@ -1171,7 +1407,7 @@ def prepare(raw_data=Path('raw_data'), add=None, license_name=None,
         print(f'Prepared {expected} deduplicated images from {len(source_infos)} source(s).')
         print('Classes:', manifest['counts'])
         print('Duplicate/skip counts:', dict(counters))
-        print('Saved train/val in:', raw_data)
+        print('Saved train/val/test in:', raw_data)
         return manifest
 
 
@@ -1183,9 +1419,9 @@ def main():
     p.add_argument('--add', type=Path, help='Alternative to positional new_dataset')
     p.add_argument('--raw-data', type=Path, default=Path('raw_data'),
                    help='ONE permanent storage directory; default raw_data')
-    p.add_argument('--license', help='License of new source: CC0, PUBLIC-DOMAIN, MIT, etc')
+    p.add_argument('--license', help='Source license, e.g. CC0 or CC-BY-NC-SA-4.0 for RealWaste')
     p.add_argument('--allow-non-cc0', action='store_true',
-                   help='Explicitly accept an MIT/unverified original dataset')
+                   help='Explicitly opt in to non-CC0 terms including RealWaste noncommercial restrictions')
     p.add_argument('--seed', type=int, default=42)
     p.add_argument('--val-fraction', type=float, default=0.20)
     p.add_argument('--source-url', default='', help='Original URL for attribution in data provenance')

@@ -1,0 +1,10 @@
+{
+  "title": "Smart Sort Private Training Images",
+  "id": "haydengamble/smartsort-day1-focus-20261129",
+  "licenses": [
+    {
+      "name": "other"
+    }
+  ],
+  "description": "PRIVATE Smart Sort ML dataset (prepared). Declared source licenses: CC-BY-4.0, CC-BY-NC-SA-4.0, CC0, MIT. Contains mixed-license images; confirm each source's permitted use and attribution obligations before sharing. Per-source provenance and license declarations are in the source manifest included with this bundle. The combined archive is NOT CC0-only."
+}

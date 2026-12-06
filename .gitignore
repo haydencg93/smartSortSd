@@ -49,3 +49,14 @@ ml/.venv/
 
 # Local ESP32 Wi-Fi credentials
 firmware/include/secrets.h
+
+README_INFERENCE_ONLY.MD
+
+ml/day1_focused_9class/
+ml/day1_original_9class/
+ml/incoming_realwaste/
+ml/tests/smartsort_450_results/thumbnails/
+
+# Large ML datasets and training bundles
+/ml/cloud/day1_upload_20261129/smartsort_bundle.zip
+/ml/realwaste.zip

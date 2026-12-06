@@ -1,287 +1,513 @@
-"""Train Smart Sort on ONE centralized dataset (raw_data).
+"""Train one Smart Sort image-classifier candidate.
 
-  python train_data.py                        # NEW model run on ALL raw_data
-  python train_data.py "New Dataset Folder"   # IMPORT, then fine-tune on ALL data
-  python train_data.py "New Dataset Folder" --license CC0 --epochs 25
-
-No-argument training initializes a fresh MobileNetV2 classifier with standard
-ImageNet pretrained features by default; it DOES NOT load the last Smart Sort
-checkpoint. Use --from-scratch for random weights throughout. Incremental
-training uses the previous Smart Sort checkpoint when available and ALWAYS
-trains using all registered material classes, not just the new images.
+Training and validation are evaluated once per original image after every epoch
+using deterministic (non-randomly augmented) transforms. The training loader still
+uses fresh stochastic augmentation while updating weights. The test set is never
+read in this script; it is reserved for the selected checkpoint after model
+selection on validation macro-F1.
 """
+from __future__ import annotations
+
 import argparse
+import csv
 import json
+import math
 import random
+import time
 from pathlib import Path
 
 import numpy as np
 import torch
 import torch.nn as nn
-from torch.utils.data import DataLoader, WeightedRandomSampler
-from torchvision import datasets, transforms, models
+from sklearn.metrics import accuracy_score, precision_recall_fscore_support
+from torch.utils.data import DataLoader, Dataset, WeightedRandomSampler
+from torchvision import datasets
 
-OLD_CLASSES = ['cardboard', 'glass', 'metal', 'paper', 'plastic', 'trash']
-NORMALIZE = transforms.Normalize([.485, .456, .406], [.229, .224, .225])
-TRAIN_TRANSFORM = transforms.Compose([
-    # Real campus clutter / handheld viewpoints: preserve substantial subject
-    # area, but augment position, partial framing and natural lighting.
-    transforms.Resize((256, 256)),
-    transforms.RandomResizedCrop((224, 224), scale=(.72, 1.0), ratio=(.80, 1.25)),
-    transforms.RandomHorizontalFlip(),
-    transforms.RandomAffine(degrees=12, translate=(.06, .06), scale=(.92, 1.06)),
-    transforms.RandomApply([transforms.GaussianBlur(3, sigma=(.1, .6))], p=.12),
-    transforms.ColorJitter(brightness=.22, contrast=.20, saturation=.16, hue=.035),
-    transforms.ToTensor(), NORMALIZE,
-])
-EVAL_TRANSFORM = transforms.Compose([transforms.Resize((224, 224)), transforms.ToTensor(), NORMALIZE])
+from model_utils import (build_model, configure_fine_tuning, load_checkpoint_state,
+                         make_transforms, supported_architectures, transform_config)
 
-
-def checkpoint_classes(checkpoint, state_dict):
-    """A metadata sidecar is authoritative; legacy 6-class models use known order."""
-    sidecar = checkpoint.with_suffix('.classes.json')
-    if sidecar.is_file():
-        parsed = json.loads(sidecar.read_text(encoding='utf-8'))
-        classes = parsed['classes'] if isinstance(parsed, dict) else parsed
-        if len(classes) != len(state_dict['classifier.1.weight']):
-            raise ValueError(f'Class metadata does not match checkpoint: {sidecar}')
-        return classes
-    old_count = state_dict['classifier.1.weight'].shape[0]
-    if old_count == len(OLD_CLASSES):
-        return OLD_CLASSES
-    raise ValueError(f'Cannot determine labels for {checkpoint} ({old_count} outputs). '
-                     f'Place the matching {sidecar.name} alongside the checkpoint.')
+OLD_CLASSES = ["cardboard", "glass", "metal", "paper", "plastic", "trash"]
+DISPLAY_MAP = {
+    "battery": "Electronics", "electronics": "Electronics",
+    "trash": "Trash",
+    "cardboard": "Cardboard", "glass": "Glass", "paper": "Paper",
+    "plastic_container": "Plastic Container",
+    "metal_can": "Other materials", "rubber": "Other materials",
+}
+REPORTING_CLASSES = ["Cardboard", "Electronics", "Glass", "Paper", "Trash",
+                     "Plastic Container", "Other materials"]
 
 
-def load_initial_weights(model, checkpoint, new_classes):
-    """Preserve all feature weights and match old classifier rows by class name."""
-    state = torch.load(checkpoint, map_location='cpu', weights_only=True)
-    if isinstance(state, dict) and 'model_state_dict' in state:
-        state = state['model_state_dict']
-    if not isinstance(state, dict) or 'classifier.1.weight' not in state:
-        raise ValueError(f'Not a MobileNetV2 model state_dict: {checkpoint}')
-    old_classes = checkpoint_classes(checkpoint, state)
-    expected_size = model.classifier[1].weight.shape[1]
-    if state['classifier.1.weight'].shape[1] != expected_size:
-        raise ValueError('Checkpoint classifier architecture does not match MobileNetV2')
-    # The new head has a different output count and/or alphabetical ordering.
-    # Keep its initial rows for new classes, transfer rows for shared classes.
-    head_weight = state.pop('classifier.1.weight')
-    head_bias = state.pop('classifier.1.bias')
-    incompatible = model.load_state_dict(state, strict=False)
-    if set(incompatible.missing_keys) != {'classifier.1.weight', 'classifier.1.bias'} or incompatible.unexpected_keys:
-        raise ValueError(f'Checkpoint features incompatible: {incompatible}')
-    with torch.no_grad():
-        for label in set(old_classes) & set(new_classes):
-            src, dst = old_classes.index(label), new_classes.index(label)
-            model.classifier[1].weight[dst].copy_(head_weight[src])
-            model.classifier[1].bias[dst].copy_(head_bias[src])
-    print('Loaded prior features and classifier weights for shared classes:',
-          sorted(set(old_classes) & set(new_classes)))
-    print('Newly initialized classifier rows:', sorted(set(new_classes) - set(old_classes)))
+class DatasetWithPath(Dataset):
+    def __init__(self, image_folder):
+        self.folder = image_folder
+    def __len__(self):
+        return len(self.folder.samples)
+    def __getitem__(self, index):
+        image, target = self.folder[index]
+        return image, target, self.folder.samples[index][0]
+
+
+def image_identifier(path: str) -> str:
+    """Create a unique report ID without exposing internal class-folder names."""
+    # Prepared files are named by content hash, so the ID is stable across machines.
+    return f"IMG-{Path(path).stem[:12].upper()}"
+
+
+def append_csv(path: Path, fieldnames: list[str], rows: list[dict]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    needs_header = not path.exists() or path.stat().st_size == 0
+    with path.open("a", newline="", encoding="utf-8") as stream:
+        writer = csv.DictWriter(stream, fieldnames=fieldnames, extrasaction="ignore")
+        if needs_header:
+            writer.writeheader()
+        writer.writerows(rows)
+        stream.flush()
+
+
+def load_imagefolder(root: Path, transform, classes: list[str], *, required: bool = True):
+    if not root.is_dir():
+        if required:
+            raise FileNotFoundError(f"Missing split directory: {root}")
+        return None
+    ds = datasets.ImageFolder(root, transform=transform)
+    unknown = sorted(set(ds.classes) - set(classes))
+    if unknown:
+        raise ValueError(f"{root} contains labels not present in training: {unknown}")
+    class_to_idx = {label: index for index, label in enumerate(classes)}
+    reindexed = []
+    for path, _old_idx in ds.samples:
+        label = Path(path).parent.name
+        if label not in class_to_idx:
+            raise ValueError(f"Unknown class folder {label!r} in {root}")
+        reindexed.append((path, class_to_idx[label]))
+    ds.samples = reindexed
+    ds.imgs = reindexed
+    ds.targets = [target for _, target in reindexed]
+    ds.classes = list(classes)
+    ds.class_to_idx = class_to_idx
+    return ds
+
+
+def evaluate_epoch(model, folder, loader, classes, device, architecture, epoch, split):
+    """Evaluate one deterministic view per original photo and score display outputs.
+
+    Output probabilities are summed into the six agreed reporting labels
+    (battery and general electronics combine as Electronics). The internal
+    argmax is retained only for diagnostic metrics and class-level loss.
+    """
+    model.eval()
+    criterion = nn.CrossEntropyLoss(reduction="none")
+    y_true_internal, y_pred_internal = [], []
+    reporting_true, reporting_pred = [], []
+    reporting_confidences, losses_all = [], []
+    image_rows = []
+    report_to_index = {label: i for i, label in enumerate(REPORTING_CLASSES)}
+    with torch.inference_mode():
+        for images, labels, paths in loader:
+            images = images.to(device)
+            labels_device = labels.to(device)
+            logits = model(images)
+            probabilities = logits.softmax(dim=1)
+            internal_predictions = probabilities.argmax(dim=1)
+            losses = criterion(logits, labels_device)
+
+            # Sum output probabilities that share the same partner-facing class.
+            report_probabilities = torch.zeros(
+                (len(labels), len(REPORTING_CLASSES)), dtype=probabilities.dtype,
+                device=probabilities.device)
+            for internal_index, internal_label in enumerate(classes):
+                report_label = DISPLAY_MAP[internal_label]
+                report_probabilities[:, report_to_index[report_label]] += probabilities[:, internal_index]
+            displayed_predictions = report_probabilities.argmax(dim=1)
+            displayed_confidence = report_probabilities.max(dim=1).values
+
+            y_true_internal.extend(labels.tolist())
+            y_pred_internal.extend(internal_predictions.cpu().tolist())
+            for i, path in enumerate(paths):
+                true_idx = int(labels[i])
+                display_actual = DISPLAY_MAP[classes[true_idx]]
+                display_predicted = REPORTING_CLASSES[int(displayed_predictions[i].cpu())]
+                image_rows.append({
+                    "architecture": architecture,
+                    "epoch": epoch,
+                    "split": split,
+                    "image_id": image_identifier(path),
+                    "confidence": float(displayed_confidence[i].cpu()),
+                    "loss": float(losses[i].cpu()),
+                    "actual_category": display_actual,
+                    "predicted_category": display_predicted,
+                    "correct": int(display_actual == display_predicted),
+                })
+                reporting_true.append(display_actual)
+                reporting_pred.append(display_predicted)
+                reporting_confidences.append(float(displayed_confidence[i].cpu()))
+                losses_all.append(float(losses[i].cpu()))
+
+    if not reporting_true:
+        raise ValueError(f"The {split} split is empty")
+    p_report, r_report, f_report, support_report = precision_recall_fscore_support(
+        reporting_true, reporting_pred, labels=REPORTING_CLASSES, zero_division=0)
+    p_internal, r_internal, f_internal, _ = precision_recall_fscore_support(
+        y_true_internal, y_pred_internal, labels=list(range(len(classes))), zero_division=0)
+    loss_by_category = {}
+    for row in image_rows:
+        loss_by_category.setdefault(row["actual_category"], []).append(float(row["loss"]))
+    per_class = {}
+    for i, label in enumerate(REPORTING_CLASSES):
+        if support_report[i] <= 0:
+            continue
+        class_losses = np.asarray(loss_by_category[label], dtype=np.float64)
+        correct_count = sum(1 for row in image_rows
+                            if row["actual_category"] == label and row["correct"] == 1)
+        per_class[label] = {
+            "loss": float(np.mean(class_losses)),
+            "loss_median": float(np.median(class_losses)),
+            "loss_p25": float(np.quantile(class_losses, 0.25)),
+            "loss_p75": float(np.quantile(class_losses, 0.75)),
+            "loss_std": float(np.std(class_losses)),
+            "loss_min": float(np.min(class_losses)),
+            "loss_max": float(np.max(class_losses)),
+            "accuracy": float(r_report[i]),
+            "precision": float(p_report[i]),
+            "recall": float(r_report[i]),
+            "f1": float(f_report[i]),
+            "support": int(support_report[i]),
+            "correct_count": int(correct_count),
+            "incorrect_count": int(support_report[i] - correct_count),
+        }
+    supported_mask = support_report > 0
+    summary = {
+        "loss": float(np.mean(losses_all)),
+        "accuracy": float(accuracy_score(reporting_true, reporting_pred)),
+        "precision_macro": float(np.mean(p_report[supported_mask])),
+        "recall_macro": float(np.mean(r_report[supported_mask])),
+        "f1_macro": float(np.mean(f_report[supported_mask])),
+        "accuracy_internal": float(accuracy_score(y_true_internal, y_pred_internal)),
+        "f1_macro_internal": float(np.mean(f_internal)),
+        "below_50pct_confidence_rate": float(np.mean(np.asarray(reporting_confidences) < 0.50)),
+        "per_class": per_class,
+        "image_count": len(reporting_true),
+    }
+    return summary, image_rows
+
+
+def cpu_latency_ms(model, loader, device_threads=1) -> float:
+    """Measure batch-1 CPU latency on a small deterministic validation sample."""
+    model = model.to("cpu").eval()
+    old_threads = torch.get_num_threads()
+    try:
+        torch.set_num_threads(max(1, int(device_threads)))
+        sample = None
+        for images, _labels, _paths in loader:
+            sample = images[:1].cpu()
+            break
+        if sample is None:
+            return float("nan")
+        with torch.inference_mode():
+            for _ in range(5):
+                model(sample)
+            start = time.perf_counter()
+            iterations = 30
+            for _ in range(iterations):
+                model(sample)
+            elapsed = time.perf_counter() - start
+        return (elapsed / iterations) * 1000.0
+    finally:
+        torch.set_num_threads(old_threads)
+
+
+def write_json_atomic(path: Path, value: dict) -> None:
+    temp = path.with_suffix(path.suffix + ".tmp")
+    temp.write_text(json.dumps(value, indent=2), encoding="utf-8")
+    temp.replace(path)
 
 
 def main():
-    p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('new_dataset', nargs='?', type=Path,
-                   help='If supplied, add this directory to raw_data BEFORE training')
-    p.add_argument('--add', type=Path, help='Alternative to positional new_dataset')
-    p.add_argument('--data', '--raw-data', dest='data', type=Path, default=Path('raw_data'))
-    p.add_argument('--license', help='Declared license for incoming directory (CC0, MIT, etc.)')
-    p.add_argument('--allow-non-cc0', action='store_true',
-                   help='Explicit permission to import MIT/CC BY images after license review')
-    p.add_argument('--source-url', default='',
-                   help='Dataset URL to retain in the source provenance manifest')
-    p.add_argument('--output', type=Path, default=Path('smart_sort_mobilenetv2_combined.pth'))
-    p.add_argument('--epochs', type=int, default=25)
-    p.add_argument('--batch-size', type=int, default=32)
-    p.add_argument('--lr', type=float, default=2e-4)
-    p.add_argument('--seed', type=int, default=42)
-    p.add_argument('--overwrite-output', action='store_true',
-                   help='Opt in to overwriting an existing trained checkpoint')
-    p.add_argument('--min-val-per-class', type=int, default=5,
-                   help='Require at least this many validation images per class')
-    p.add_argument('--early-stop-patience', type=int, default=8,
-                   help='Stop when validation macro-F1 does not improve for this many epochs')
-    p.add_argument('--init-checkpoint', type=Path,
-                   help='Override initial weights; requires matching classes sidecar for expanded models')
-    p.add_argument('--from-scratch', action='store_true',
-                   help='No ImageNet weights (normally prefer --init-checkpoint instead)')
-    args = p.parse_args()
-    if args.new_dataset and args.add:
-        p.error('Supply only one new dataset path (positional or --add)')
-    incoming = args.new_dataset or args.add
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--data", type=Path, default=Path("raw_data"))
+    parser.add_argument("--output", type=Path, default=Path("smart_sort_classifier_candidate.pth"))
+    parser.add_argument("--run-dir", type=Path, default=Path("training_run"))
+    parser.add_argument("--architecture", choices=supported_architectures(), default="mobilenet_v3_large")
+    parser.add_argument("--min-epochs", type=int, default=25)
+    parser.add_argument("--max-epochs", type=int, default=50)
+    parser.add_argument("--batch-size", type=int, default=32)
+    parser.add_argument("--lr", type=float, default=3e-4)
+    parser.add_argument("--fine-tune-depth", choices=("full", "last-stage"), default="full")
+    parser.add_argument("--num-workers", type=int, default=2)
+    parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--early-stop-patience", type=int, default=10)
+    parser.add_argument("--init-checkpoint", type=Path)
+    parser.add_argument("--from-scratch", action="store_true")
+    parser.add_argument("--focus-classes", default="cardboard,glass,plastic_container,trash")
+    parser.add_argument("--focus-multiplier", type=float, default=1.0)
+    parser.add_argument("--overwrite-output", action="store_true")
+    args = parser.parse_args()
+
     if args.output.exists() and not args.overwrite_output:
-        p.error(f'Output checkpoint already exists: {args.output}. Use a different --output '
-                'path, or explicitly pass --overwrite-output after backing up your model.')
+        parser.error(f"Output already exists: {args.output}; choose a new path or --overwrite-output")
+    if args.min_epochs < 1 or args.max_epochs < args.min_epochs:
+        parser.error("Require 1 <= --min-epochs <= --max-epochs")
+    if args.batch_size < 1 or args.lr <= 0 or args.early_stop_patience < 1:
+        parser.error("Batch size, learning rate and early-stop patience must be positive")
+    if not 1.0 <= args.focus_multiplier <= 3.0:
+        parser.error("--focus-multiplier must be between 1 and 3")
     if args.from_scratch and args.init_checkpoint:
-        p.error('Choose either --from-scratch or --init-checkpoint')
-    if args.epochs < 1 or args.batch_size < 1 or args.min_val_per_class < 1 or args.early_stop_patience < 1:
-        p.error('epochs and batch size must be positive')
-    if incoming:
-        # Import FIRST, so the following training pass includes ALL past images.
-        # This safely MOVES the source directory under raw_data/sources.
-        from setup_data import prepare
-        print('INCREMENTAL MODE: importing new data, deduplicating, and rebuilding all train/val splits.', flush=True)
-        prepare(raw_data=args.data, add=incoming,
-                license_name=args.license, allow_non_cc0=args.allow_non_cc0,
-                seed=args.seed, source_url=args.source_url)
-        if not args.init_checkpoint and not args.from_scratch:
-            candidates = [args.output, Path('smart_sort_mobilenetv2_6class.pth')]
-            args.init_checkpoint = next((p for p in candidates if p.is_file()), None)
-        print('INCREMENTAL MODE: training on ALL cumulative data, not only the incoming folder.', flush=True)
-    else:
-        print('FRESH MODE: retraining all centralized material classes; no previous Smart Sort model is loaded unless --init-checkpoint is specified.', flush=True)
-    if not (args.data / 'train').is_dir() or not (args.data / 'val').is_dir():
-        p.error(f'Missing prepared train/val folders in {args.data}. Run setup_data.py first.')
+        parser.error("Choose either --from-scratch or --init-checkpoint")
+    existing_outputs = [path for path in (args.output, args.output.with_suffix(".classes.json"),
+                                           args.output.with_suffix(".metrics.json")) if path.exists()]
+    if existing_outputs:
+        parser.error("Refusing to overwrite existing candidate outputs: " +
+                     ", ".join(str(path) for path in existing_outputs) +
+                     ". Choose a fresh output path and run directory.")
+
     random.seed(args.seed)
     np.random.seed(args.seed)
     torch.manual_seed(args.seed)
     if torch.cuda.is_available():
         torch.cuda.manual_seed_all(args.seed)
 
-    train = datasets.ImageFolder(args.data / 'train', transform=TRAIN_TRANSFORM)
-    val = datasets.ImageFolder(args.data / 'val', transform=EVAL_TRANSFORM)
-    classes = train.classes
-    if val.classes != classes:
-        raise ValueError(f'Different train and validation labels: {classes} vs {val.classes}')
-    # A prepared dataset may predate the current item-level class taxonomy.
-    # Refuse to train a newer model silently with the old generic material labels.
-    from setup_data import CLASSES as SUPPORTED_CLASSES
-    unknown_classes = sorted(set(classes) - set(SUPPORTED_CLASSES))
-    if unknown_classes:
-        raise ValueError(f'Prepared dataset has obsolete/unrecognized classes: {unknown_classes}. '
-                         'Run the updated setup_data.py to rebuild raw_data/train and raw_data/val.')
-    if len(classes) < 2 or not len(train) or not len(val):
-        raise ValueError('The combined dataset requires at least two classes with train and val samples')
-    manifest_path = args.data / 'source_manifest.json'
-    if manifest_path.is_file():
-        manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
-        if manifest.get('classes') != classes:
-            raise ValueError('Class folders do not match setup_data.py source_manifest.json')
-        if 'not verified CC0' in manifest.get('license_policy', ''):
-            print('WARNING: Combined dataset includes MIT/unknown-license images; not CC0-only.')
-    counts = np.bincount(train.targets, minlength=len(classes))
-    val_counts = np.bincount(val.targets, minlength=len(classes))
-    if (counts == 0).any() or (val_counts < args.min_val_per_class).any():
-        raise ValueError('Every included class must have training and at least '
-                         f'{args.min_val_per_class} validation photographs')
-    print(f'Training {len(classes)} classes: {classes}')
-    print(f'Train: {len(train)} images; val: {len(val)} images')
-    for label, ct_train, ct_val in zip(classes, counts, val_counts):
-        print(f'  {label}: train={ct_train}, val={ct_val}')
-        if ct_train < 20 or ct_val < 5:
-            print(f'  WARNING: {label} has very few independent examples; accuracy may be unreliable.')
+    manifest_path = args.data / "source_manifest.json"
+    if not manifest_path.is_file():
+        parser.error(f"Missing dataset manifest: {manifest_path}")
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    classes = list(manifest.get("classes", []))
+    if len(classes) < 2 or classes != sorted(set(classes)):
+        parser.error("source_manifest.json must contain a sorted list of at least two distinct classes")
+    if not all((args.data / split).is_dir() for split in ("train", "val", "test")):
+        parser.error("Expected raw_data/train, raw_data/val and raw_data/test; rerun setup_data.py")
 
-    # Tempered rather than fully inverse-frequency sampling: a class with a
-    # handful of photos must not be repeated hundreds of times each epoch.
-    inverse_root = np.sqrt(counts.mean() / counts)
-    inverse_root = np.clip(inverse_root, 0.5, 4.0)
-    sample_weights = [float(inverse_root[y]) for y in train.targets]
-    sampler = WeightedRandomSampler(sample_weights, num_samples=len(train),
-                                    replacement=True)
-    train_loader = DataLoader(train, batch_size=args.batch_size, sampler=sampler,
-                              num_workers=0, pin_memory=torch.cuda.is_available())
-    val_loader = DataLoader(val, batch_size=args.batch_size, shuffle=False,
-                            num_workers=0, pin_memory=torch.cuda.is_available())
-    if args.init_checkpoint or args.from_scratch:
-        model = models.mobilenet_v2(weights=None)
-    else:
-        model = models.mobilenet_v2(weights=models.MobileNet_V2_Weights.DEFAULT)
-    model.classifier[1] = nn.Linear(model.last_channel, len(classes))
+    pretrained = not args.from_scratch and not args.init_checkpoint
+    model, weights = build_model(args.architecture, len(classes), pretrained=pretrained)
+    train_transform, eval_transform, preprocess_cfg = make_transforms(args.architecture, weights)
+    train_aug = load_imagefolder(args.data / "train", train_transform, classes)
+    train_eval = load_imagefolder(args.data / "train", eval_transform, classes)
+    val = load_imagefolder(args.data / "val", eval_transform, classes)
+    # Test is intentionally not opened or evaluated in the training/selection loop.
+    train_counts = np.bincount(train_aug.targets, minlength=len(classes))
+    val_counts = np.bincount(val.targets, minlength=len(classes))
+    if (train_counts == 0).any() or (val_counts == 0).any():
+        parser.error("Every retained class must have at least one training and validation image")
     if args.init_checkpoint:
-        print('Starting from checkpoint:', args.init_checkpoint)
-        load_initial_weights(model, args.init_checkpoint, classes)
+        transferred = load_checkpoint_state(model, args.init_checkpoint, args.architecture, classes)
+        print("Transferred prior checkpoint rows:", transferred, flush=True)
     else:
-        print('Starting a fresh Smart Sort model:',
-              'random weights' if args.from_scratch else 'ImageNet-pretrained backbone')
-    for param in model.features.parameters():
-        param.requires_grad = False
-    for param in model.features[-8:].parameters():
-        param.requires_grad = True
-    device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
-    print('Device:', device)
+        print("Initialization:", "random weights" if args.from_scratch else "ImageNet pretrained", flush=True)
+
+    focus_classes = {part.strip() for part in args.focus_classes.split(",") if part.strip()}
+    unknown_focus = focus_classes - set(classes)
+    if unknown_focus and args.focus_multiplier != 1.0:
+        parser.error(f"Unknown focus classes: {sorted(unknown_focus)}")
+    inverse_root = np.sqrt(train_counts.mean() / np.maximum(train_counts, 1))
+    inverse_root = np.clip(inverse_root, 0.5, 4.0)
+    sample_weights = [float(inverse_root[target]) *
+                      (args.focus_multiplier if classes[target] in focus_classes else 1.0)
+                      for target in train_aug.targets]
+    sampler = WeightedRandomSampler(sample_weights, num_samples=len(train_aug), replacement=True)
+    train_loader = DataLoader(train_aug, batch_size=args.batch_size, sampler=sampler,
+                              num_workers=args.num_workers, pin_memory=torch.cuda.is_available())
+    train_eval_loader = DataLoader(DatasetWithPath(train_eval), batch_size=args.batch_size,
+                                   shuffle=False, num_workers=args.num_workers)
+    val_loader = DataLoader(DatasetWithPath(val), batch_size=args.batch_size,
+                            shuffle=False, num_workers=args.num_workers)
+
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    print(f"Architecture={args.architecture}; device={device}; train={len(train_aug)}; val={len(val)}",
+          flush=True)
+    backbone_params, head_params = configure_fine_tuning(model, args.architecture, args.fine_tune_depth)
     model = model.to(device)
     optimizer = torch.optim.AdamW([
-        {'params': model.features[-8:].parameters(), 'lr': args.lr * .25},
-        {'params': model.classifier.parameters(), 'lr': args.lr}
+        {"params": backbone_params, "lr": args.lr * (0.1 if args.fine_tune_depth == "full" else 0.2), "name": "backbone"},
+        {"params": head_params, "lr": args.lr, "name": "head"},
     ], weight_decay=1e-4)
-    scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=args.epochs)
-    loss_fn = nn.CrossEntropyLoss()
-    best_f1 = -1.0
-    best_epoch = None
-    patience = 0
+    scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(
+        optimizer, mode="max", factor=0.5, patience=3, threshold=0.001,
+        threshold_mode="abs", cooldown=1,
+        min_lr=[args.lr * 0.001, args.lr * 0.01],
+    )
+    train_criterion = nn.CrossEntropyLoss()
+    best_f1, best_acc, best_epoch, stale_epochs = -1.0, -1.0, None, 0
+    best_stopping_f1, best_stopping_accuracy = -1.0, -1.0
+    best_validation = None
     history = []
-    for epoch in range(args.epochs):
+    args.run_dir.mkdir(parents=True, exist_ok=True)
+    image_csv = args.run_dir / "epoch_image_metrics.csv"
+    epoch_csv = args.run_dir / "epoch_metrics.csv"
+    class_csv = args.run_dir / "class_epoch_metrics.csv"
+    metrics_path = args.output.with_suffix(".metrics.json")
+    classes_path = args.output.with_suffix(".classes.json")
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+
+    for epoch in range(1, args.max_epochs + 1):
+        epoch_start = time.perf_counter()
         model.train()
-        for module in model.modules():
-            if isinstance(module, nn.BatchNorm2d):
-                module.eval()
+        # With a frozen backbone, keep BatchNorm running statistics stable too.
+        if args.fine_tune_depth != "full":
+            for module in model.modules():
+                if isinstance(module, nn.modules.batchnorm._BatchNorm):
+                    module.eval()
         running_loss = 0.0
+        seen = 0
         for images, labels in train_loader:
             images, labels = images.to(device), labels.to(device)
             optimizer.zero_grad(set_to_none=True)
-            loss = loss_fn(model(images), labels)
+            logits = model(images)
+            loss = train_criterion(logits, labels)
             loss.backward()
             optimizer.step()
-            running_loss += loss.item() * len(labels)
-        model.eval()
-        cm = torch.zeros(len(classes), len(classes), dtype=torch.long)
-        low_confidence_count = 0
-        with torch.inference_mode():
-            for images, labels in val_loader:
-                logits = model(images.to(device))
-                probabilities = logits.softmax(dim=1)
-                low_confidence_count += int((probabilities.max(dim=1).values < .50).sum())
-                predictions = logits.argmax(dim=1).cpu()
-                for truth, prediction in zip(labels, predictions):
-                    cm[int(truth), int(prediction)] += 1
-        tp = cm.diag().float()
-        precision = tp / cm.sum(0).clamp(min=1)
-        recall = tp / cm.sum(1).clamp(min=1)
-        f1 = (2 * precision * recall / (precision + recall).clamp(min=1e-8)).mean().item()
-        accuracy = tp.sum().item() / cm.sum().item()
-        low_confidence_rate = low_confidence_count / len(val)
-        history.append({'epoch': epoch + 1, 'train_loss': running_loss / len(train),
-                        'val_accuracy': accuracy, 'val_macro_f1': f1,
-                        'val_precision_by_class': dict(zip(classes, precision.tolist())),
-                        'val_recall_by_class': dict(zip(classes, recall.tolist())),
-                        'val_confusion_matrix': cm.tolist(),
-                        'val_counts': dict(zip(classes, val_counts.astype(int).tolist())),
-                        'val_below_50pct_confidence_rate': low_confidence_rate,
-                        'engineering_85pct_accuracy_goal_met': accuracy >= .85,
-                        'engineering_max_5pct_below_50pct_confidence_goal_met':
-                            low_confidence_rate <= .05})
-        print(f'Epoch {epoch+1}/{args.epochs}: val accuracy={accuracy:.2%} '
-              f'macro-F1={f1:.3f} below-50%-confidence={low_confidence_rate:.2%}',
-              flush=True)
-        if f1 > best_f1 + 1e-5:
-            best_f1 = f1
-            best_epoch = epoch + 1
-            patience = 0
-            args.output.parent.mkdir(parents=True, exist_ok=True)
+            running_loss += float(loss.item()) * len(labels)
+            seen += len(labels)
+
+        # Deterministic one-pass image-level evaluation. This does not change weights.
+        train_summary, train_rows = evaluate_epoch(
+            model, train_eval, train_eval_loader, classes, device,
+            args.architecture, epoch, "training")
+        val_summary, val_rows = evaluate_epoch(
+            model, val, val_loader, classes, device,
+            args.architecture, epoch, "validation")
+        train_batch_loss = running_loss / max(seen, 1)
+        train_lr_backbone = float(optimizer.param_groups[0]["lr"])
+        train_lr_head = float(optimizer.param_groups[1]["lr"])
+        elapsed = time.perf_counter() - epoch_start
+        epoch_record = {
+            "architecture": args.architecture,
+            "epoch": epoch,
+            "max_epochs": args.max_epochs,
+            "learning_rate_backbone": train_lr_backbone,
+            "learning_rate_head": train_lr_head,
+            "train_batch_loss": train_batch_loss,
+            "train_loss": train_summary["loss"],
+            "train_accuracy": train_summary["accuracy"],
+            "train_precision_macro": train_summary["precision_macro"],
+            "train_recall_macro": train_summary["recall_macro"],
+            "train_f1_macro": train_summary["f1_macro"],
+            "train_per_class": json.dumps(train_summary["per_class"], separators=(",", ":")),
+            "val_loss": val_summary["loss"],
+            "val_accuracy": val_summary["accuracy"],
+            "val_precision_macro": val_summary["precision_macro"],
+            "val_recall_macro": val_summary["recall_macro"],
+            "val_f1_macro": val_summary["f1_macro"],
+            "val_per_class": json.dumps(val_summary["per_class"], separators=(",", ":")),
+            "train_images_evaluated": train_summary["image_count"],
+            "val_images_evaluated": val_summary["image_count"],
+            "val_below_50pct_confidence_rate": val_summary["below_50pct_confidence_rate"],
+            "epoch_seconds": elapsed,
+        }
+        append_csv(epoch_csv, list(epoch_record), [epoch_record])
+        append_csv(image_csv,
+                   ["architecture", "epoch", "split", "image_id", "actual_category",
+                    "predicted_category", "confidence", "loss", "correct"],
+                   train_rows + val_rows)
+        class_rows = []
+        for split_name, summary in (("training", train_summary), ("validation", val_summary)):
+            for category, values in summary["per_class"].items():
+                class_rows.append({"architecture": args.architecture, "epoch": epoch,
+                                   "split": split_name, "category": category, **values})
+        append_csv(class_csv,
+                   ["architecture", "epoch", "split", "category", "loss", "loss_median",
+                    "loss_p25", "loss_p75", "loss_std", "loss_min", "loss_max", "accuracy",
+                    "precision", "recall", "f1", "support", "correct_count", "incorrect_count"],
+                   class_rows)
+        history.append({
+            "epoch": epoch,
+            "train": train_summary,
+            "train_batch_loss": train_batch_loss,
+            "validation": val_summary,
+            "learning_rate_backbone": train_lr_backbone,
+            "learning_rate_head": train_lr_head,
+            "epoch_seconds": elapsed,
+        })
+        print(f"{args.architecture} epoch {epoch}/{args.max_epochs}: "
+              f"train acc={train_summary['accuracy']:.3f} val acc={val_summary['accuracy']:.3f} "
+              f"val macro-F1={val_summary['f1_macro']:.3f}", flush=True)
+
+        improved = (val_summary["f1_macro"] > best_f1 + 1e-6 or
+                    (abs(val_summary["f1_macro"] - best_f1) <= 1e-6 and
+                     val_summary["accuracy"] > best_acc))
+        if improved:
+            best_f1 = val_summary["f1_macro"]
+            best_acc = val_summary["accuracy"]
+            best_epoch = epoch
+            best_validation = val_summary
+            stale_epochs = 0
             torch.save(model.state_dict(), args.output)
-            args.output.with_suffix('.classes.json').write_text(json.dumps({
-                'classes': classes,
-                'dataset_manifest': str(manifest_path.resolve()) if manifest_path.exists() else None,
-                'init_checkpoint': str(args.init_checkpoint) if args.init_checkpoint else None,
-            }, indent=2), encoding='utf-8')
+            meta = {
+                "architecture": args.architecture,
+                "classes": classes,
+                "pretraining": "prior_checkpoint" if args.init_checkpoint else "none" if args.from_scratch else "torchvision_imagenet",
+                "init_checkpoint": str(args.init_checkpoint) if args.init_checkpoint else None,
+                "dataset_manifest": "source_manifest.json",
+                "preprocess": preprocess_cfg,
+                "display_map": DISPLAY_MAP,
+                "reporting_categories": REPORTING_CLASSES,
+                "training_min_epochs": args.min_epochs,
+                "training_max_epochs": args.max_epochs,
+            }
+            write_json_atomic(classes_path, meta)
+        stop_metric_improved = (
+            val_summary["f1_macro"] > best_stopping_f1 + 1e-6 or
+            val_summary["accuracy"] > best_stopping_accuracy + 1e-6
+        )
+        best_stopping_f1 = max(best_stopping_f1, val_summary["f1_macro"])
+        best_stopping_accuracy = max(best_stopping_accuracy, val_summary["accuracy"])
+        if stop_metric_improved:
+            stale_epochs = 0
         else:
-            patience += 1
-        scheduler.step()
-        if patience >= args.early_stop_patience:
-            print(f'Early stopping: no macro-F1 improvement for {patience} epochs.', flush=True)
+            stale_epochs += 1
+
+        write_json_atomic(metrics_path, {
+            "architecture": args.architecture,
+            "classes": classes,
+            "best_val_macro_f1": best_f1,
+            "best_val_accuracy": best_acc,
+            "best_epoch": best_epoch,
+            "completed_epochs": epoch,
+            "min_epochs": args.min_epochs,
+            "max_epochs": args.max_epochs,
+            "early_stop_patience": args.early_stop_patience,
+            "early_stopping": {"minimum_epochs": args.min_epochs,
+                               "maximum_epochs": args.max_epochs,
+                               "patience": args.early_stop_patience,
+                               "monitors": ["validation.f1_macro", "validation.accuracy"]},
+            "scheduler": {"type": "ReduceLROnPlateau", "monitor": "validation.f1_macro",
+                          "factor": 0.5, "patience": 3, "cooldown": 1},
+            "history": history,
+            "fine_tune_depth": args.fine_tune_depth,
+            "pretraining": "prior_checkpoint" if args.init_checkpoint else "none" if args.from_scratch else "torchvision_imagenet",
+            "reporting_categories": REPORTING_CLASSES,
+            "display_map": DISPLAY_MAP,
+            "focus_multiplier": args.focus_multiplier,
+            "focus_classes": sorted(focus_classes & set(classes)),
+            "split_summary": manifest.get("split_summary", {}),
+            "test_evaluation_performed": False,
+            "best_val_per_class": (best_validation or {}).get("per_class", {}),
+            "best_validation": best_validation,
+        })
+        # Validation macro-F1 drives LR reductions; the independent test split is untouched.
+        scheduler.step(val_summary["f1_macro"])
+        if epoch >= args.min_epochs and stale_epochs >= args.early_stop_patience:
+            print(f"Early stopping after epoch {epoch}; validation macro-F1 did not improve for "
+                  f"{stale_epochs} epochs after the minimum.", flush=True)
             break
-    args.output.with_suffix('.metrics.json').write_text(json.dumps({
-        'classes': classes, 'best_val_macro_f1': best_f1,
-        'best_epoch': best_epoch, 'history': history,
-        'init_checkpoint': str(args.init_checkpoint) if args.init_checkpoint else None,
-        'pretraining': ('prior_checkpoint' if args.init_checkpoint else 'none' if args.from_scratch
-                        else 'torchvision_imagenet'),
-    }, indent=2), encoding='utf-8')
-    print('Saved best checkpoint:', args.output)
-    print('Class order saved:', args.output.with_suffix('.classes.json'))
+
+    # Measure CPU latency only after restoring the best validation-selected weights.
+    if best_epoch is None:
+        raise RuntimeError("Training did not produce a validation-selected checkpoint")
+    state = torch.load(args.output, map_location=device, weights_only=True)
+    model.load_state_dict(state, strict=True)
+    latency = cpu_latency_ms(model, val_loader, device_threads=1)
+    final_metrics = json.loads(metrics_path.read_text(encoding="utf-8"))
+    final_metrics["cpu_batch1_latency_ms"] = latency
+    final_metrics["best_val_macro_f1"] = best_f1
+    final_metrics["best_val_accuracy"] = best_acc
+    final_metrics["best_val_per_class"] = (best_validation or {}).get("per_class", {})
+    final_metrics["best_validation"] = best_validation
+    final_metrics["best_epoch"] = best_epoch
+    final_metrics["completed_epochs"] = len(history)
+    write_json_atomic(metrics_path, final_metrics)
+    print(f"Best checkpoint: {args.output} at epoch {best_epoch}; "
+          f"CPU batch-1 latency: {latency:.2f} ms", flush=True)
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     main()

@@ -1,0 +1,10 @@
+{
+  "title": "Smart Sort Private 450-Image Benchmark",
+  "id": "haydengamble/smartsort-450-cloud-data-20261130",
+  "licenses": [
+    {
+      "name": "other"
+    }
+  ],
+  "description": "PRIVATE inference-only Smart Sort evaluation images. Mixed third-party public image sources and provisional, unreviewed labels. Not a training dataset; do not redistribute without reviewing source licenses."
+}
