@@ -9,7 +9,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
+import torch
 import torch.nn as nn
+from PIL import Image, ImageOps
 from torchvision import models, transforms
 
 
@@ -89,6 +91,77 @@ def build_model(architecture: str, num_classes: int, *, pretrained: bool = True)
     model = spec.builder(weights=weights)
     replace_head(model, architecture, num_classes)
     return model, weights
+
+
+def fit_temperature(logits: torch.Tensor, targets: torch.Tensor) -> float:
+    """Fit a positive scalar temperature by minimizing validation cross-entropy."""
+    if logits.ndim != 2 or targets.ndim != 1 or logits.shape[0] != targets.shape[0]:
+        raise ValueError("Expected logits [samples, classes] and targets [samples]")
+    if logits.shape[0] == 0 or logits.shape[1] < 2:
+        raise ValueError("Temperature fitting requires non-empty multi-class validation data")
+    if not torch.isfinite(logits).all() or targets.min() < 0 or targets.max() >= logits.shape[1]:
+        raise ValueError("Validation logits or targets are invalid")
+
+    logits = logits.detach().float()
+    targets = targets.detach().long()
+    log_temperature = torch.nn.Parameter(torch.zeros((), device=logits.device))
+    optimizer = torch.optim.LBFGS([log_temperature], lr=0.1, max_iter=100)
+
+    def closure():
+        optimizer.zero_grad()
+        temperature = log_temperature.exp().clamp(0.05, 20.0)
+        loss = nn.functional.cross_entropy(logits / temperature, targets)
+        loss.backward()
+        return loss
+
+    optimizer.step(closure)
+    return float(log_temperature.detach().exp().clamp(0.05, 20.0))
+
+
+def select_class(
+    probabilities: torch.Tensor,
+    classes: list[str],
+    *,
+    minimum_confidence: float = 0.60,
+    minimum_margin: float = 0.15,
+    recycle_threshold: float = 0.75,
+) -> tuple[str | None, float]:
+    """Return a class, or None for manual review; weak target recyclables route to trash."""
+    if probabilities.ndim != 1 or len(classes) != probabilities.numel() or len(classes) < 2:
+        raise ValueError("Probabilities must contain one value per model class")
+    if not torch.isfinite(probabilities).all() or (probabilities < 0).any():
+        raise ValueError("Class probabilities must be finite and non-negative")
+    if not 0 <= minimum_confidence <= 1 or not 0 <= minimum_margin <= 1:
+        raise ValueError("Confidence and margin thresholds must be between 0 and 1")
+    if not 0 <= recycle_threshold <= 1:
+        raise ValueError("Recycling threshold must be between 0 and 1")
+
+    top_probabilities, top_indices = probabilities.topk(2)
+    top_confidence = float(top_probabilities[0])
+    if top_confidence < minimum_confidence or float(top_probabilities[0] - top_probabilities[1]) < minimum_margin:
+        return None, top_confidence
+
+    selected = classes[int(top_indices[0])]
+    if selected in {"aluminum_can", "paper", "plastic_container"}:
+        if top_confidence < recycle_threshold:
+            if "trash" not in classes:
+                return None, top_confidence
+            return "trash", float(probabilities[classes.index("trash")])
+    return selected, top_confidence
+
+
+def make_tta_batch(image: Image.Image, preprocess) -> torch.Tensor:
+    """Create original, mirrored, and center-zoomed views using one preprocessing pipeline."""
+    zoom_width = max(1, int(image.width * 0.9))
+    zoom_height = max(1, int(image.height * 0.9))
+    left = (image.width - zoom_width) // 2
+    top = (image.height - zoom_height) // 2
+    zoomed = image.crop((left, top, left + zoom_width, top + zoom_height))
+    return torch.stack((
+        preprocess(image),
+        preprocess(ImageOps.mirror(image)),
+        preprocess(zoomed),
+    ))
 
 
 def transform_config(architecture: str, weights=None) -> dict:

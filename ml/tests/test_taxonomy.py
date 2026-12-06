@@ -31,6 +31,13 @@ def test_uiowa_aluminum_can_rule_is_separate_and_requires_clean_empty_items():
     assert "cannot confirm" in rule["instructions"].lower()
 
 
+def test_paper_and_cardboard_share_the_same_uiowa_disposal_action():
+    rules_path = Path(__file__).resolve().parents[1] / "rules" / "uiowa.json"
+    rules = json.loads(rules_path.read_text(encoding="utf-8"))["locations"]["uiowa"]["rules"]
+
+    assert rules["paper"]["disposal"] == rules["cardboard"]["disposal"] == "recycling"
+
+
 def test_legacy_flexible_item_folder_names_normalize_to_trash():
     for value in ("plastic bag", "plastic_bag", "shopping bag", "carrier bag", "bin bag"):
         assert normalize_label(value) == "trash"

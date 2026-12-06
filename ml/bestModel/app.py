@@ -13,6 +13,7 @@ To run locally: python -m uvicorn app:app --host 127.0.0.1 --port 8000 --reload
 import io
 import json
 import logging
+import math
 import os
 import time
 from pathlib import Path
@@ -21,7 +22,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 from torchvision import transforms
-from model_utils import build_model
+from model_utils import build_model, make_tta_batch, select_class
 from setup_data import CLASSES as SUPPORTED_CLASSES
 from PIL import Image, ImageOps
 from fastapi import FastAPI, File, UploadFile, HTTPException
@@ -50,6 +51,8 @@ DISPLAY_MAP = {
 RULES_PATH = Path(os.getenv('SMARTSORT_RULES_PATH', str(HERE / 'rules' / 'uiowa.json')))
 MATERIAL_CLASSES = OLD_CLASSES.copy()
 VALID_DISPOSALS = {'recycling', 'landfill', 'special_disposal', 'manual_review'}
+TEMPERATURE = 1.0
+MANUAL_CHECK_LABEL = 'Other / Manual Check'
 
 
 def load_location_rules(path=RULES_PATH, location=None):
@@ -121,7 +124,7 @@ class ClassificationResponse(BaseModel):
 
 @app.on_event('startup')
 def load_model():
-    global model, MATERIAL_CLASSES, preprocess, MODEL_ARCHITECTURE
+    global model, MATERIAL_CLASSES, preprocess, MODEL_ARCHITECTURE, TEMPERATURE
     checkpoint = Path(MODEL_PATH)
     logger.info('Loading Smart Sort image classifier from %s for location %s', checkpoint, LOCATION)
     state = torch.load(checkpoint, map_location='cpu', weights_only=True)
@@ -138,6 +141,12 @@ def load_model():
         MODEL_ARCHITECTURE = 'mobilenet_v2'
     if not isinstance(classes, list) or len(classes) < 2:
         raise ValueError(f'Missing or invalid model class metadata: {metadata_path}')
+    has_calibration = isinstance(metadata, dict) and 'temperature' in metadata
+    temperature = float(metadata['temperature']) if has_calibration else 1.0
+    if not math.isfinite(temperature) or temperature <= 0:
+        raise ValueError(f'Invalid calibration temperature in model metadata: {metadata_path}')
+    if not has_calibration:
+        logger.warning('No fitted temperature in %s; using uncalibrated T=1.0', metadata_path)
     unsupported = set(classes) - (set(SUPPORTED_CLASSES) | set(OLD_CLASSES))
     if unsupported:
         raise ValueError(f'Model contains labels outside the active Smart Sort taxonomy: {sorted(unsupported)}')
@@ -149,8 +158,10 @@ def load_model():
     m.eval()
     preprocess = build_preprocess(metadata)
     MATERIAL_CLASSES = classes
+    TEMPERATURE = temperature
     model = m
-    logger.info('Loaded %s with %d internal classes', MODEL_ARCHITECTURE, len(classes))
+    logger.info('Loaded %s with %d internal classes and temperature %.4f',
+                MODEL_ARCHITECTURE, len(classes), TEMPERATURE)
 
 @app.get('/health')
 def health_check():
@@ -167,34 +178,39 @@ async def classify(file: UploadFile = File(...)):
         image = ImageOps.exif_transpose(Image.open(io.BytesIO(await file.read()))).convert('RGB')
     except Exception:
         raise HTTPException(status_code=400, detail='Could not decode image.')
-    x = preprocess(image).unsqueeze(0)
+    x = make_tta_batch(image, preprocess)
     with torch.inference_mode():
-        probabilities = F.softmax(model(x), dim=1)[0]
-        internal_confidence, idx = probabilities.max(dim=0)
-    material_internal = MATERIAL_CLASSES[int(idx)]
-    material = DISPLAY_MAP[material_internal]
-    # The outward-facing confidence matches the displayed reporting category,
-    # while routing retains the internal class-specific disposal rule.
-    display_probability = sum(float(probabilities[i]) for i, label in enumerate(MATERIAL_CLASSES)
-                              if DISPLAY_MAP[label] == material)
-    disposition = UIOWA_RULES[material_internal]
+        probabilities = F.softmax(model(x) / TEMPERATURE, dim=1).mean(dim=0)
+    material_internal, decision_confidence = select_class(probabilities, MATERIAL_CLASSES)
+    if material_internal is None:
+        material = MANUAL_CHECK_LABEL
+        display_probability = decision_confidence
+        disposition = 'manual_review'
+    else:
+        material = DISPLAY_MAP[material_internal]
+        # Confidence follows the displayed reporting category while routing
+        # retains the internal class-specific disposal rule.
+        display_probability = sum(float(probabilities[i]) for i, label in enumerate(MATERIAL_CLASSES)
+                                  if DISPLAY_MAP[label] == material)
+        disposition = UIOWA_RULES[material_internal]
     # This opt-in guard does NOT solve high-confidence mistakes; it only prevents
     # close-call pairs from being routed automatically. Keep default behavior when
     # the variable is absent, and preserve the four-field response schema.
     margin = float(os.getenv('SMARTSORT_GLASS_PLASTIC_REVIEW_MARGIN', '0'))
     if not 0 <= margin <= 1:
         raise RuntimeError('SMARTSORT_GLASS_PLASTIC_REVIEW_MARGIN must be between 0 and 1')
-    if margin and {'glass', 'plastic_container'}.issubset(MATERIAL_CLASSES):
+    if (margin and material_internal in {'glass', 'plastic_container'}
+            and {'glass', 'plastic_container'}.issubset(MATERIAL_CLASSES)):
         g = float(probabilities[MATERIAL_CLASSES.index('glass')])
         p = float(probabilities[MATERIAL_CLASSES.index('plastic_container')])
-        if material_internal in {'glass', 'plastic_container'} and abs(g - p) < margin:
+        if abs(g - p) < margin:
             disposition = 'manual_review'
     # Optional abstention. Disabled by default to preserve existing API behavior;
     # threshold must be calibrated on held-out camera photographs before enabling.
     threshold = float(os.getenv('SMARTSORT_MIN_CONFIDENCE', '0'))
     if not 0 <= threshold <= 1:
         raise RuntimeError('SMARTSORT_MIN_CONFIDENCE must be between 0 and 1')
-    if float(internal_confidence) < threshold:
+    if float(probabilities.max()) < threshold:
         disposition = 'manual_review'
     return ClassificationResponse(classification=disposition,
                                   confidence=round(float(display_probability), 4), material=material,
