@@ -65,6 +65,7 @@ struct State {
     lv_obj_t* bar          = nullptr;
     lv_obj_t* res_title    = nullptr;
     lv_obj_t* res_hint     = nullptr;
+    lv_obj_t* res_note     = nullptr;
     lv_obj_t* res_arrow    = nullptr;
     lv_obj_t* res_detected = nullptr;
     lv_obj_t* result_metrics = nullptr;
@@ -299,6 +300,13 @@ void apply_result(Bin bin, bool corrected) {
     lv_obj_set_style_bg_color(S.scr_result, bg, 0);
     lv_label_set_text(S.res_title, rec ? "RECYCLE" : "TRASH");
     lv_label_set_text(S.res_hint,  rec ? "Place in the\nblue bin" : "Place in the\nblack bin");
+
+    //Show recycling contamination reminder only on recycle results.
+    if (rec) {
+        lv_obj_remove_flag(S.res_note, LV_OBJ_FLAG_HIDDEN);
+    } else {
+        lv_obj_add_flag(S.res_note, LV_OBJ_FLAG_HIDDEN);
+    }
 
     // Recycle bin is on the left, trash bin on the right (matches the mockups).
     S.arrow_right = !rec;
@@ -592,6 +600,18 @@ void build_result() {                     // Screens 4, 5, 8 (same widgets, rest
     S.res_hint = make_label(S.scr_result, "", &lv_font_montserrat_28, C_WHITE);
     lv_obj_set_width(S.res_hint, 200);
     lv_obj_set_style_text_align(S.res_hint, LV_TEXT_ALIGN_CENTER, 0);
+
+    // Reminder for recyclable items with food or grease contamination.
+    S.res_note = make_label(
+        S.scr_result,
+        "Food or grease? Put it in trash",
+        &lv_font_montserrat_16,
+        C_WHITE
+    );
+
+    lv_obj_set_width(S.res_note, 440);
+    lv_obj_set_style_text_align(S.res_note, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_align(S.res_note, LV_ALIGN_TOP_MID, 0, 174);
 
     S.res_detected = make_label(S.scr_result, "", &lv_font_montserrat_16, lv_color_hex(0xD6E4F5));
     lv_obj_align(S.res_detected, LV_ALIGN_TOP_MID, 0, 196);
