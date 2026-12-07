@@ -1,0 +1,233 @@
+{
+  "completed_at_utc": "2026-12-06T05:57:43.480079+00:00",
+  "source_commit": "56cb0ba3e30d6aef9ed234253454634207163acd",
+  "dataset_ref": "haydengamble/smartsort-prepared",
+  "mode": "prepared",
+  "architectures_compared": [
+    "mobilenet_v2",
+    "mobilenet_v3_large",
+    "efficientnet_b0",
+    "efficientnet_b2",
+    "regnet_x_400mf",
+    "resnet50"
+  ],
+  "selected_architecture": "efficientnet_b2",
+  "min_epochs": 25,
+  "max_epochs": 50,
+  "completed_epochs_selected_model": 40,
+  "best_epoch": 30,
+  "batch_size": 32,
+  "fine_tune": false,
+  "initial_checkpoint_sha256": null,
+  "model_sha256": "79fc782da28b6194c7d9ffdfca2911068c2e20d5487b744cc63f760b8de8be10",
+  "test_metrics_sha256": "b6f6c6c9c200c6d6cc7c3895ed439accbf1e21f6ccdeeb1b8e7f0291eb207a52",
+  "epoch_metrics_sha256": "f6d099ad32802e033ea8071be6f30dcbba7703ef01c689b98bc0dbcd006a8b0d",
+  "epoch_image_metrics_sha256": "c7644c83ea5e99c566a4679ec16ad3d796115a12e4de2535980fc12f292c905f",
+  "class_epoch_metrics_sha256": "af292a5df883dea3ba9bbeebf7db320ad3741d94fa66d8b8720c372156f26f66",
+  "test_accuracy": 0.8771224307417337,
+  "test_macro_f1": 0.8658170767132487,
+  "cpu_batch1_latency_ms": 96.96697503338024,
+  "split_summary": {
+    "split_policy": "per-evaluated-class 60/20/20; supporting classes 80/20 train/validation",
+    "requested_per_class_fractions": {
+      "evaluated_classes": {
+        "train": 0.6,
+        "val": 0.2,
+        "test": 0.2
+      },
+      "supporting_classes": {
+        "train": 0.8,
+        "val": 0.2,
+        "test": 0.0
+      }
+    },
+    "actual_split_fractions": {
+      "train": 0.5999463854883389,
+      "val": 0.20007148601554822,
+      "test": 0.19998212849611294
+    },
+    "test_target_counts": {
+      "aluminum_can": 59,
+      "battery": 31,
+      "cardboard": 175,
+      "electronics": 335,
+      "glass": 356,
+      "paper": 405,
+      "plastic_container": 268,
+      "trash": 609
+    },
+    "test_actual_counts": {
+      "aluminum_can": 59,
+      "battery": 31,
+      "cardboard": 175,
+      "electronics": 335,
+      "glass": 356,
+      "paper": 405,
+      "plastic_container": 268,
+      "trash": 609
+    },
+    "split_counts": {
+      "train": {
+        "cardboard": 525,
+        "glass": 1069,
+        "paper": 1215,
+        "trash": 1828,
+        "plastic_container": 803,
+        "aluminum_can": 178,
+        "battery": 91,
+        "electronics": 1005
+      },
+      "val": {
+        "cardboard": 175,
+        "glass": 356,
+        "paper": 405,
+        "trash": 610,
+        "plastic_container": 268,
+        "aluminum_can": 59,
+        "battery": 31,
+        "electronics": 335
+      },
+      "test": {
+        "cardboard": 175,
+        "glass": 356,
+        "paper": 405,
+        "trash": 609,
+        "aluminum_can": 59,
+        "plastic_container": 268,
+        "electronics": 335,
+        "battery": 31
+      }
+    },
+    "per_class_split_counts": {
+      "aluminum_can": {
+        "train": 178,
+        "val": 59,
+        "test": 59,
+        "total": 296,
+        "actual_fractions": {
+          "train": 0.6013513513513513,
+          "val": 0.19932432432432431,
+          "test": 0.19932432432432431
+        }
+      },
+      "battery": {
+        "train": 91,
+        "val": 31,
+        "test": 31,
+        "total": 153,
+        "actual_fractions": {
+          "train": 0.5947712418300654,
+          "val": 0.20261437908496732,
+          "test": 0.20261437908496732
+        }
+      },
+      "cardboard": {
+        "train": 525,
+        "val": 175,
+        "test": 175,
+        "total": 875,
+        "actual_fractions": {
+          "train": 0.6,
+          "val": 0.2,
+          "test": 0.2
+        }
+      },
+      "electronics": {
+        "train": 1005,
+        "val": 335,
+        "test": 335,
+        "total": 1675,
+        "actual_fractions": {
+          "train": 0.6,
+          "val": 0.2,
+          "test": 0.2
+        }
+      },
+      "glass": {
+        "train": 1069,
+        "val": 356,
+        "test": 356,
+        "total": 1781,
+        "actual_fractions": {
+          "train": 0.6002245929253228,
+          "val": 0.19988770353733856,
+          "test": 0.19988770353733856
+        }
+      },
+      "paper": {
+        "train": 1215,
+        "val": 405,
+        "test": 405,
+        "total": 2025,
+        "actual_fractions": {
+          "train": 0.6,
+          "val": 0.2,
+          "test": 0.2
+        }
+      },
+      "plastic_container": {
+        "train": 803,
+        "val": 268,
+        "test": 268,
+        "total": 1339,
+        "actual_fractions": {
+          "train": 0.5997012696041822,
+          "val": 0.20014936519790888,
+          "test": 0.20014936519790888
+        }
+      },
+      "trash": {
+        "train": 1828,
+        "val": 610,
+        "test": 609,
+        "total": 3047,
+        "actual_fractions": {
+          "train": 0.5999343616672137,
+          "val": 0.20019691499835904,
+          "test": 0.19986872333442732
+        }
+      }
+    },
+    "test_reporting_categories": [
+      "cardboard",
+      "electronics",
+      "glass",
+      "paper",
+      "trash",
+      "plastic_container",
+      "aluminum_can"
+    ],
+    "test_reporting_actual_counts": {
+      "Cardboard": 175,
+      "Electronics": 366,
+      "Glass": 356,
+      "Paper": 405,
+      "Trash": 609,
+      "Plastic Container": 268,
+      "Aluminum Can": 59
+    },
+    "test_fraction_per_evaluated_class": 0.2,
+    "test_unallocated_supporting_classes": [],
+    "group_leakage_prevented": true,
+    "origin_group_counts": {
+      "train": 5396,
+      "val": 2239,
+      "test": 2238
+    }
+  },
+  "source_hashes": {
+    "setup_data.py": "43f0aae48a4195e4c9e4406d564a814b69994514e3441dc23152c798ca2651f3",
+    "split_policy.py": "3956de086760e98b748e667e8240293a46ae2d766f124d6b44326b40ad7365d9",
+    "model_utils.py": "b233ec939ac2fbab921246ead25bceee4f4c48227889c6706b34db5cb7cb70de",
+    "train_data.py": "973fd7bc71af500a80b0a3250613ea6b352fc9891482245d5538a1316305198e",
+    "benchmark_architectures.py": "9f1264a37c0532a5e7f2ba28fdedd70c13dcbf7f50011bd5b995636b35205283",
+    "evaluate_test.py": "954be32cab2764026eb7844c3504df3530e79ac4d9bf98c04d485d2e4d093210",
+    "generate_training_report.py": "d023cce0e290cd8b40b40a041b9ea65d2d613006675ad3276d4ee1dbc6ba0a17",
+    "export_metrics_workbook.py": "fe56034a890c5a3d3867c6b6c8b17af1e3b9419116aed59b69644c49672de5de"
+  },
+  "training_source_sha256": "973fd7bc71af500a80b0a3250613ea6b352fc9891482245d5538a1316305198e",
+  "setup_source_sha256": "43f0aae48a4195e4c9e4406d564a814b69994514e3441dc23152c798ca2651f3",
+  "model_utils_source_sha256": "b233ec939ac2fbab921246ead25bceee4f4c48227889c6706b34db5cb7cb70de",
+  "split_policy_source_sha256": "3956de086760e98b748e667e8240293a46ae2d766f124d6b44326b40ad7365d9",
+  "runner_source_sha256": "8c417f57b6976777ba388f7011c6673f04a6b030aa044d8034236d1eaaf3bf55"
+}

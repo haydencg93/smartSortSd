@@ -1,24 +1,39 @@
-name: Smart Sort - Start Kaggle GPU Training
+name: Smart Sort - Start Kaggle GPU Architecture Sweep
 
 on:
   workflow_dispatch:
     inputs:
       data_mode:
-        description: "Dataset type uploaded to Kaggle (start with prepared)"
+        description: "Dataset bundle uploaded to Kaggle"
         required: true
         type: choice
         options: [prepared, raw]
         default: prepared
-      epochs:
-        description: "Training epochs"
+      min_epochs:
+        description: "Minimum completed epochs per architecture"
         required: true
         type: number
         default: 25
+      max_epochs:
+        description: "Maximum epochs per architecture"
+        required: true
+        type: number
+        default: 50
       batch_size:
-        description: "Batch size"
+        description: "Training batch size"
         required: true
         type: number
         default: 32
+      architectures:
+        description: "Comma-separated TorchVision architectures"
+        required: true
+        type: string
+        default: "mobilenet_v2,mobilenet_v3_large,efficientnet_b0,efficientnet_b2,regnet_x_400mf,resnet50"
+      fine_tune:
+        description: "Warm-start matching architecture from checkpoint bundled in the dataset"
+        required: true
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -53,33 +68,41 @@ jobs:
           test -n "$OWNER" || { echo 'Set variable KAGGLE_USERNAME'; exit 1; }
           test -n "$DATASET" || { echo 'Set variable KAGGLE_DATASET_SLUG'; exit 1; }
           test -n "$TOKEN" || { echo 'Set secret KAGGLE_API_TOKEN'; exit 1; }
-      - name: Package existing Smart Sort scripts into Kaggle kernel
+      - name: Package architecture sweep into Kaggle kernel
         env:
           OWNER: ${{ vars.KAGGLE_USERNAME }}
           DATASET: ${{ vars.KAGGLE_DATASET_SLUG }}
           KERNEL: ${{ vars.KAGGLE_KERNEL_SLUG }}
           MODE: ${{ inputs.data_mode }}
-          EPOCHS: ${{ inputs.epochs }}
+          MIN_EPOCHS: ${{ inputs.min_epochs }}
+          MAX_EPOCHS: ${{ inputs.max_epochs }}
           BATCH: ${{ inputs.batch_size }}
+          ARCHITECTURES: ${{ inputs.architectures }}
+          FINE_TUNE: ${{ inputs.fine_tune }}
         shell: bash
         run: |
-          python ml/cloud/build_kernel.py \
-            --repo-root . \
-            --output "$RUNNER_TEMP/smartsort_kaggle" \
-            --owner "$OWNER" \
-            --dataset-slug "$DATASET" \
-            --kernel-slug "${KERNEL:-smartsort-gpu-trainer}" \
-            --mode "$MODE" \
-            --epochs "${EPOCHS%.*}" \
-            --batch-size "${BATCH%.*}" \
+          args=(
+            --repo-root .
+            --output "$RUNNER_TEMP/smartsort_kaggle"
+            --owner "$OWNER"
+            --dataset-slug "$DATASET"
+            --kernel-slug "${KERNEL:-smartsort-classifier-training}"
+            --mode "$MODE"
+            --min-epochs "${MIN_EPOCHS%.*}"
+            --max-epochs "${MAX_EPOCHS%.*}"
+            --batch-size "${BATCH%.*}"
+            --architectures "$ARCHITECTURES"
             --source-commit "$GITHUB_SHA"
-      - name: Upload code and START independent Kaggle GPU run
+          )
+          if [[ "$FINE_TUNE" == "true" ]]; then args+=(--fine-tune); fi
+          python ml/cloud/build_kernel.py "${args[@]}"
+      - name: Upload code and start Kaggle GPU run
         env:
           KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
         shell: bash
         run: |
           kaggle kernels push -p "$RUNNER_TEMP/smartsort_kaggle" --accelerator NvidiaTeslaT4
-      - name: What happens next
+      - name: Training launch information
         run: |
-          echo 'Kaggle executes remotely. You may shut down your laptop.'
-          echo 'After completion, the scheduled Smart Sort Publish workflow will retrieve and validate results.'
+          echo 'Kaggle will execute the architecture sweep on its NVIDIA T4 GPU.'
+          echo 'The workflow retrieves and validates the selected checkpoint after Kaggle reports completion.'

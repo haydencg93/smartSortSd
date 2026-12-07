@@ -27,8 +27,22 @@ def run(args):
     previous = Path(args.previous)
     previous_sha = hashlib.sha256(previous.read_bytes()).hexdigest() if previous.is_file() else "none"
 
+    source_root = Path(__file__).resolve().parents[1] / "src" / "smartsort_ml"
+    source_names = (
+        "train_data.py", "setup_data.py", "model_utils.py", "split_policy.py",
+        "benchmark_architectures.py", "evaluate_test.py",
+        "generate_training_report.py", "export_metrics_workbook.py", "app.py",
+    )
+    source_hashes = {
+        name: hashlib.sha256((source_root / name).read_text(encoding="utf-8-sig").encode("utf-8")).hexdigest()
+        for name in source_names
+    }
+    runner_path = Path(__file__).with_name("kaggle_runner.py")
+    source_hashes["kaggle_runner.py"] = hashlib.sha256(
+        runner_path.read_text(encoding="utf-8-sig").encode("utf-8")
+    ).hexdigest()
     policy = {
-        "schema": 3,
+        "schema": 4,
         "kernel": args.kernel,
         "dataset_ref": run_data.get("dataset_ref"),
         "model_sha256": model_sha,
@@ -38,15 +52,11 @@ def run(args):
         "thresholds": [args.min_accuracy, args.min_macro_f1,
                        args.min_glass_recall, args.min_trash_recall,
                        args.min_class_recall, args.max_low_confidence_rate],
-        # A new training source or validation gate invalidates the cached review.
-        "train_source_sha256": hashlib.sha256(
-            (Path(__file__).resolve().parents[1] / "train_data.py").read_bytes()).hexdigest(),
-        "setup_source_sha256": hashlib.sha256(
-            (Path(__file__).resolve().parents[1] / "setup_data.py").read_bytes()).hexdigest(),
+        "source_hashes": source_hashes,
         "auto_commit": args.auto_commit.lower() == "true",
     }
     key_sha = hashlib.sha256(json.dumps(policy, sort_keys=True).encode("utf-8")).hexdigest()
-    cache_key = "smartsort-model-review-v3-" + key_sha
+    cache_key = "smartsort-model-review-v4-" + key_sha
     print(f"Latest completed Kaggle model: {model_sha[:16]}...; review cache key: {cache_key}")
     output = os.getenv("GITHUB_OUTPUT")
     if output:
@@ -60,7 +70,7 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--provenance", required=True)
     p.add_argument("--kernel", required=True)
-    p.add_argument("--previous", default="ml/smart_sort_mobilenetv2_combined.pth")
+    p.add_argument("--previous", default="ml/artifacts/models/smart_sort_classifier/smart_sort_classifier.pth")
     p.add_argument("--min-accuracy", type=float, default=.85)
     p.add_argument("--min-macro-f1", type=float, default=.75)
     p.add_argument("--min-glass-recall", type=float, default=.80)
