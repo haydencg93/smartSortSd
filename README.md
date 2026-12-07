@@ -590,9 +590,6 @@ or directory`.
   `'Arduino.h' file not found`. Since mid-November `src/ui/ui.cpp` uses the
   camera and ESP32 memory functions directly, which don't exist on a laptop.
   The board build is unaffected.
-- **Two ML unit tests fail on `main`**:
-  `test_data_ingestion.py::test_yolo_records_resolves_class_order_and_normalized_detection_box`
-  and `test_quiet_publisher.py::PublisherTests::test_workflow_gates_publishing_and_skips_repeat`.
 - **Kiosk correction buttons are out of date.** The "wrong material" buttons
   and the server's accepted list still use the old material names, not the
   model's current classes.
