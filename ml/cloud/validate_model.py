@@ -89,17 +89,21 @@ def validate(args):
             raise SystemExit(f'Missing required Kaggle output {name}: {path}')
 
     root = Path(__file__).resolve().parents[1]
+    source_root = root / 'src' / 'smartsort_ml'
     import sys
-    sys.path.insert(0, str(root))
-    train_script, setup_script = root / 'train_data.py', root / 'setup_data.py'
-    model_utils_script, split_script = root / 'model_utils.py', root / 'split_policy.py'
-    benchmark_script = root / 'benchmark_architectures.py'
-    evaluator_script = root / 'evaluate_test.py'
-    report_script = root / 'generate_training_report.py'
-    workbook_script = root / 'export_metrics_workbook.py'
-    rules_path = root / 'rules' / 'uiowa.json'
+    sys.path.insert(0, str(root / 'src'))
+    train_script, setup_script = source_root / 'train_data.py', source_root / 'setup_data.py'
+    model_utils_script, split_script = source_root / 'model_utils.py', source_root / 'split_policy.py'
+    benchmark_script = source_root / 'benchmark_architectures.py'
+    evaluator_script = source_root / 'evaluate_test.py'
+    report_script = source_root / 'generate_training_report.py'
+    workbook_script = source_root / 'export_metrics_workbook.py'
+    app_script = source_root / 'app.py'
+    rules_path = root / 'config' / 'rules' / 'uiowa.json'
     test_metrics_path = directory / 'test_metrics.json'
-    for path in (train_script, setup_script, model_utils_script, split_script, benchmark_script, evaluator_script, report_script, workbook_script, rules_path, test_metrics_path):
+    for path in (train_script, setup_script, model_utils_script, split_script,
+                 benchmark_script, evaluator_script, report_script, workbook_script,
+                 app_script, rules_path, test_metrics_path):
         if not path.is_file():
             raise SystemExit(f'Missing current Smart Sort source, test results, or rules: {path}')
 
@@ -144,6 +148,7 @@ def validate(args):
         'evaluate_test.py': evaluator_script,
         'generate_training_report.py': report_script,
         'export_metrics_workbook.py': workbook_script,
+        'app.py': app_script,
     }
     recorded_hashes = run.get('source_hashes')
     if not isinstance(recorded_hashes, dict):

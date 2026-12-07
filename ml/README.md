@@ -16,31 +16,53 @@ Sort's ML workflow.
 - `artifacts/models/` — checkpoints and their class/metric sidecars.
 - `reports/` — training outputs, benchmark outputs, and future test reports.
 - `tests/unit/`, `tests/integration/`, and `tests/benchmarks/` — existing tests
-  grouped by scope. Test behavior was not expanded as part of this reorganization.
+  grouped by scope, including offline tests for data ingestion, API contracts,
+  and desktop prototype behavior.
 - `cloud/` — Kaggle kernel generation, publishing, and upload assets.
 - `archive/legacy/` — retained older implementations and report utilities that
   are not part of the current workflow.
 
 ## Install and run
 
-From this directory, install the package and its current test dependencies:
+From this directory, install the package and test dependencies:
 
 ```powershell
+Set-Location 'C:\Users\hayde\Documents\GitHub\smartSortSd\ml'
 python -m pip install -e ".[test]"
 python -m pytest
 ```
 
-Full test collection requires the project dependencies to be installed; the
-current environment is missing PyTorch. There is also a pre-existing test
-collection failure: `tests/unit/test_prune_legacy_prepared_bundle.py` imports a
-module that is not present in this checkout. Neither issue was repaired as
-part of this organization-only change.
+Tests use synthetic images and mocked network, camera, and cloud boundaries;
+they verify software behavior but do not establish camera compatibility,
+real-world model accuracy, or successful live Kaggle execution.
 
-Run the API from this directory:
+Start the API in one PowerShell terminal:
 
 ```powershell
+Set-Location 'C:\Users\hayde\Documents\GitHub\smartSortSd\ml'
 python -m uvicorn smartsort_ml.app:app --host 127.0.0.1 --port 8000
 ```
+
+In a second terminal, start the classic background-difference PC prototype
+(requires a working camera):
+
+```powershell
+Set-Location 'C:\Users\hayde\Documents\GitHub\smartSortSd\ml'
+python -m pip install -e ".[pc-prototype]"
+python .\scripts\prototypes\pc_proto_ml.py
+```
+
+For the YOLO-based desktop prototype instead, install its optional dependency
+extra and run the wrapper with a camera index or other supported source:
+
+```powershell
+Set-Location 'C:\Users\hayde\Documents\GitHub\smartSortSd\ml'
+python -m pip install -e ".[pc-prototype-yolo]"
+python .\scripts\prototypes\pc_proto_ml_yolo.py --source 0
+```
+
+The API must be running before either prototype can submit classifications.
+Use `--help` with the YOLO wrapper to see its supported options.
 
 Download the prepared Kaggle dataset with `python scripts/data/download_kaggle_prepared.py`.
 The default destination is `data/kaggle_prepared/`. Back up local ML datasets

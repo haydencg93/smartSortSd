@@ -113,9 +113,10 @@ def test_end_to_end_offline_450_images_and_resume(tmp_path, monkeypatch):
     checkpoint=tmp_path/'pretend.pth';checkpoint.write_bytes(b'mock weights; no training')
     monkeypatch.setattr(eval450,'load_model',lambda *args:('mock-model','mock-preprocess'))
     monkeypatch.setattr(eval450,'predict',lambda _m,_p,p,_d: ('trash',.75) if p.parent.name=='battery' and p.stem in {f'test_{i:03d}' for i in range(7)} else (p.parent.name,.92))
-    args=SimpleNamespace(root=tmp_path/'heldout_450',checkpoint=checkpoint,output=None,training_index=None,device='cpu',threads=2)
+    output = tmp_path/'results_material_only'
+    args=SimpleNamespace(root=tmp_path/'heldout_450',checkpoint=checkpoint,output=output,training_index=None,device='cpu',threads=2)
     eval450.run(args)
-    out=tmp_path/'heldout_450'/'results_material_only'
+    out=output
     assert (out/'results.csv').is_file()
     assert (out/'SmartSort_450_Material_Only_Report.html').is_file()
     assert (out/'per_class_accuracy.csv').is_file()
@@ -250,7 +251,7 @@ def test_seven_category_export_and_html(tmp_path):
     grouped=list(csv.DictReader((dest/'grouped_per_class_accuracy.csv').open()))
     electronics=next(row for row in grouped if row['class']=='electronics')
     assert electronics['correct']=='2' and electronics['images_tested']=='2'
-    html=(dest/'SmartSort_450_Material_Only_Report.html').read_text()
+    html=(dest/'SmartSort_450_Material_Only_Report.html').read_text(encoding='utf-8')
     assert 'Both proposed merges (7 reporting categories)' in html
     assert 'battery → electronics' in html
     assert 'Nine' not in summary['grouped_material']['description']

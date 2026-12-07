@@ -91,114 +91,120 @@ def send_for_classification(roi):
         print(f"Request failed: {e}")
 
 
-cap = cv2.VideoCapture(0)
-print("Smart Sort (Autonomous Mode) Active.")
-print("Hold an item in the green box -- it scans automatically once it's still.")
-print("Press 'r' to re-capture the empty-box baseline.")
-print("Press 'd' to toggle the tuning overlay. Press 'q' to quit.")
+def main():
+    cap = cv2.VideoCapture(0)
+    print("Smart Sort (Autonomous Mode) Active.")
+    print("Hold an item in the green box -- it scans automatically once it's still.")
+    print("Press 'r' to re-capture the empty-box baseline.")
+    print("Press 'd' to toggle the tuning overlay. Press 'q' to quit.")
 
-baseline = None
-prev_gray = None
-still_count = 0
-state = STATE_EMPTY
-cooldown_until = 0.0
-show_debug = False
+    baseline = None
+    prev_gray = None
+    still_count = 0
+    state = STATE_EMPTY
+    cooldown_until = 0.0
+    show_debug = False
 
-while True:
-    ret, frame = cap.read()
-    if not ret:
-        break
+    try:
+        while True:
+            ret, frame = cap.read()
+            if not ret:
+                break
 
-    h, w, _ = frame.shape
-    box_size = int(min(h, w) * 0.6)
-    x1 = (w - box_size) // 2
-    y1 = (h - box_size) // 2
-    x2 = x1 + box_size
-    y2 = y1 + box_size
+            h, w, _ = frame.shape
+            box_size = int(min(h, w) * 0.6)
+            x1 = (w - box_size) // 2
+            y1 = (h - box_size) // 2
+            x2 = x1 + box_size
+            y2 = y1 + box_size
 
-    roi = frame[y1:y2, x1:x2]
-    gray = to_gray_blur(roi)
+            roi = frame[y1:y2, x1:x2]
+            gray = to_gray_blur(roi)
 
-    if baseline is None:
-        baseline = gray.copy()
-        prev_gray = gray.copy()
+            if baseline is None:
+                baseline = gray.copy()
+                prev_gray = gray.copy()
 
-    presence_fraction = presence_fraction_from(gray, baseline)
+            presence_fraction = presence_fraction_from(gray, baseline)
 
-    # Hysteresis: which threshold applies depends on whether we currently
-    # think something is there. Prevents flicker right at the boundary.
-    if state == STATE_EMPTY:
-        item_present = presence_fraction > PRESENCE_ENTER_FRACTION
-    else:
-        item_present = presence_fraction > PRESENCE_EXIT_FRACTION
+            # Hysteresis: which threshold applies depends on whether we currently
+            # think something is there. Prevents flicker right at the boundary.
+            if state == STATE_EMPTY:
+                item_present = presence_fraction > PRESENCE_ENTER_FRACTION
+            else:
+                item_present = presence_fraction > PRESENCE_EXIT_FRACTION
 
-    motion_score = float(np.mean(cv2.absdiff(gray, prev_gray)))
-    is_still = motion_score < STILLNESS_THRESHOLD
+            motion_score = float(np.mean(cv2.absdiff(gray, prev_gray)))
+            is_still = motion_score < STILLNESS_THRESHOLD
 
-    now = time.time()
+            now = time.time()
 
-    # --- resolve state transitions ---
-    if state == STATE_COOLDOWN and now >= cooldown_until:
-        state = STATE_SETTLING if item_present else STATE_EMPTY
-        still_count = 0
+            # --- resolve state transitions ---
+            if state == STATE_COOLDOWN and now >= cooldown_until:
+                state = STATE_SETTLING if item_present else STATE_EMPTY
+                still_count = 0
 
-    if state == STATE_EMPTY and item_present:
-        state = STATE_SETTLING
-        still_count = 0
+            if state == STATE_EMPTY and item_present:
+                state = STATE_SETTLING
+                still_count = 0
 
-    if state == STATE_SETTLING:
-        if not item_present:
-            state = STATE_EMPTY
-            still_count = 0
-        elif is_still:
-            still_count += 1
-        else:
-            still_count = 0
+            if state == STATE_SETTLING:
+                if not item_present:
+                    state = STATE_EMPTY
+                    still_count = 0
+                elif is_still:
+                    still_count += 1
+                else:
+                    still_count = 0
 
-    # --- render + trigger for the (possibly just-updated) current state ---
-    display_frame = frame.copy()
+            # --- render + trigger for the (possibly just-updated) current state ---
+            display_frame = frame.copy()
 
-    if state == STATE_EMPTY:
-        box_color, status_text = (0, 255, 0), "Ready"
+            if state == STATE_EMPTY:
+                box_color, status_text = (0, 255, 0), "Ready"
 
-    elif state == STATE_SETTLING:
-        box_color = (0, 255, 255)
-        status_text = f"Hold still... ({still_count}/{STILLNESS_FRAMES_REQUIRED})"
-        if still_count >= STILLNESS_FRAMES_REQUIRED:
-            send_for_classification(roi)
-            state = STATE_COOLDOWN
-            cooldown_until = now + COOLDOWN_SECONDS
-            box_color, status_text = (0, 165, 255), "Cooldown..."
+            elif state == STATE_SETTLING:
+                box_color = (0, 255, 255)
+                status_text = f"Hold still... ({still_count}/{STILLNESS_FRAMES_REQUIRED})"
+                if still_count >= STILLNESS_FRAMES_REQUIRED:
+                    send_for_classification(roi)
+                    state = STATE_COOLDOWN
+                    cooldown_until = now + COOLDOWN_SECONDS
+                    box_color, status_text = (0, 165, 255), "Cooldown..."
 
-    else:  # STATE_COOLDOWN
-        box_color, status_text = (0, 165, 255), "Cooldown..."
+            else:  # STATE_COOLDOWN
+                box_color, status_text = (0, 165, 255), "Cooldown..."
 
-    cv2.rectangle(display_frame, (x1, y1), (x2, y2), box_color, 2)
-    cv2.putText(display_frame, status_text, (x1, y1 - 10),
-                cv2.FONT_HERSHEY_SIMPLEX, 0.7, box_color, 2)
+            cv2.rectangle(display_frame, (x1, y1), (x2, y2), box_color, 2)
+            cv2.putText(display_frame, status_text, (x1, y1 - 10),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.7, box_color, 2)
 
-    if show_debug:
-        debug_lines = [
-            f"presence_fraction: {presence_fraction:.3f}  (enter>{PRESENCE_ENTER_FRACTION} exit<{PRESENCE_EXIT_FRACTION})",
-            f"motion_score:      {motion_score:.1f}  (still<{STILLNESS_THRESHOLD})",
-            f"state: {state}",
-        ]
-        for i, line in enumerate(debug_lines):
-            cv2.putText(display_frame, line, (10, 25 + i * 22),
-                        cv2.FONT_HERSHEY_SIMPLEX, 0.55, (255, 255, 255), 1)
+            if show_debug:
+                debug_lines = [
+                    f"presence_fraction: {presence_fraction:.3f}  (enter>{PRESENCE_ENTER_FRACTION} exit<{PRESENCE_EXIT_FRACTION})",
+                    f"motion_score:      {motion_score:.1f}  (still<{STILLNESS_THRESHOLD})",
+                    f"state: {state}",
+                ]
+                for i, line in enumerate(debug_lines):
+                    cv2.putText(display_frame, line, (10, 25 + i * 22),
+                                cv2.FONT_HERSHEY_SIMPLEX, 0.55, (255, 255, 255), 1)
 
-    cv2.imshow('Smart Sort - Autonomous Prototype', display_frame)
+            cv2.imshow('Smart Sort - Autonomous Prototype', display_frame)
 
-    prev_gray = gray
+            prev_gray = gray
 
-    key = cv2.waitKey(1) & 0xFF
-    if key == ord('r'):
-        baseline = gray.copy()
-        print("Baseline re-captured.")
-    elif key == ord('d'):
-        show_debug = not show_debug
-    elif key == ord('q'):
-        break
+            key = cv2.waitKey(1) & 0xFF
+            if key == ord('r'):
+                baseline = gray.copy()
+                print("Baseline re-captured.")
+            elif key == ord('d'):
+                show_debug = not show_debug
+            elif key == ord('q'):
+                break
+    finally:
+        cap.release()
+        cv2.destroyAllWindows()
 
-cap.release()
-cv2.destroyAllWindows()
+
+if __name__ == "__main__":
+    main()

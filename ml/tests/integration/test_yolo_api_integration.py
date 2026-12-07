@@ -56,7 +56,7 @@ class LocalAPI(http.server.BaseHTTPRequestHandler):
 
 
 @contextlib.contextmanager
-def test_server():
+def local_api_server():
     server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), LocalAPI)
     server.recorded = []
     server.formats = []
@@ -81,7 +81,7 @@ class APITests(unittest.TestCase):
 
     def test_real_http_multipart_jpeg_and_json(self):
         import requests
-        with test_server() as (server, url):
+        with local_api_server() as (server, url):
             bridge.check_api(requests, url)
             result = bridge.classify_bytes(requests, url, b'\xff\xd8synth-jpeg\xff\xd9')
             self.assertEqual(result['material'], 'plastic_container')
@@ -93,7 +93,7 @@ class APITests(unittest.TestCase):
 
     def test_single_image_cli_without_yolo_or_camera(self):
         from PIL import Image
-        with test_server() as (server, url), tempfile.TemporaryDirectory() as tmp:
+        with local_api_server() as (server, url), tempfile.TemporaryDirectory() as tmp:
             image = Path(tmp) / 'waste.png'
             Image.new('RGB', (45, 40), (30, 45, 60)).save(image)
             result = bridge.main(['--api-url', url, '--image', str(image)])
@@ -136,7 +136,7 @@ class APITests(unittest.TestCase):
                 return [types.SimpleNamespace(boxes=[Box()], names={39:'bottle'})]
 
         fake_ultra = types.SimpleNamespace(YOLO=FakeNet)
-        with test_server() as (server, url), \
+        with local_api_server() as (server, url), \
             patch.dict(sys.modules, {'ultralytics': fake_ultra}), \
             patch.object(cv2, 'VideoCapture', return_value=FakeCamera()), \
             patch.object(cv2, 'imshow'), \
