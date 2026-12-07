@@ -64,6 +64,21 @@ python .\scripts\prototypes\pc_proto_ml_yolo.py --source 0
 The API must be running before either prototype can submit classifications.
 Use `--help` with the YOLO wrapper to see its supported options.
 
+To run the new desktop demo that mirrors the firmware's 480x320 screens and
+feedback flow, install the same `pc-prototype` extra, start the API as above,
+and launch this from another terminal. Click the standby screen to scan; press
+`q` or Escape to exit.
+
+```powershell
+Set-Location 'C:\Users\hayde\Documents\GitHub\smartSortSd\ml'
+python -m pip install -e ".[pc-prototype]"
+python .\scripts\demos\pc_firmware_ui_demo.py
+```
+
+The PC demo uses a click in place of the firmware proximity sensor. Feedback
+choices are shown and printed locally; this demo does not upload feedback to
+the firmware database.
+
 Download the prepared Kaggle dataset with `python scripts/data/download_kaggle_prepared.py`.
 The default destination is `data/kaggle_prepared/`. Back up local ML datasets
 without moving or deleting originals with
