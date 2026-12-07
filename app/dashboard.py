@@ -1,7 +1,7 @@
 """Streamlit dashboard for Smart Sort transaction data.
 
-Data comes from the Supabase ``transactions`` table (see
-supabase/migrations/001_init.sql). Columns:
+Data comes from the Supabase ``transactions`` table, read through
+server/db.py (``fetch_transactions``). Columns:
 
     id            bigint identity primary key
     timestamp     timestamptz             -- stored in UTC, converted to Iowa time here

@@ -95,7 +95,7 @@ void test_ui_navigation_and_feedback() {
     advance_time(200);
     TEST_ASSERT_NOT_NULL(find_text(lv_screen_active(), "Usually under 5 seconds"));
 
-    ui::show_result(ui::Bin::Recycle, "Plastic bottle");
+    ui::show_result(ui::Bin::Recycle, "Plastic bottle", 0.91f, 120.0f);
     advance_time(200);
     TEST_ASSERT_NOT_NULL(find_text(lv_screen_active(), "Detected: Plastic bottle"));
     click_button("That's wrong");
@@ -109,7 +109,7 @@ void test_ui_navigation_and_feedback() {
     TEST_ASSERT_EQUAL_STRING("Plastic bottle", last_feedback.item);
     TEST_ASSERT_NOT_NULL(find_text(lv_screen_active(), "Corrected by you"));
 
-    ui::show_result(ui::Bin::Trash, "Pizza box");
+    ui::show_result(ui::Bin::Trash, "Pizza box", 0.84f, 135.0f);
     advance_time(200);
     click_button("Looks right");
     TEST_ASSERT_EQUAL_UINT32(2, feedback_count);

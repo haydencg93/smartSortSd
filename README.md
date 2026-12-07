@@ -265,7 +265,7 @@ smartSortSd/
 │   ├── src/board/         Display and touch drivers
 │   └── test/              Native unit tests
 ├── prototypes/            PC barcode scanner prototype
-├── tests/                 Server and Supabase integration tests
+├── tests/                 Server, dashboard and Supabase tests
 ├── docs/                  Design considerations: requirements, standards, societal factors
 └── .github/workflows/     Kaggle training and publishing workflows
 ```
@@ -397,28 +397,205 @@ settings are read from the matching `.classes.json` file.
 
 ## Testing
 
+The project has five parts that can be tested separately, plus the full
+kiosk-to-dashboard flow that joins them. Run every command below from the
+**project root** (the `smartSortSd` folder) with the virtual environment
+active: `source .venv/bin/activate` (`./run.sh` creates it on first use).
+Commands that need another folder are wrapped in parentheses, like
+`(cd ml && pytest tests/unit)`, so your terminal stays in the project root.
+
+### At a glance
+
+| Part | Command | Needs | What it proves |
+| --- | --- | --- | --- |
+| Server | `python -m unittest tests.test_server` | Nothing | Routes, validation, bin directions, and `/classify` with the real model |
+| Database | `RUN_LIVE=1 python -m unittest tests.test_supabase` | Supabase keys in `.env` | Tables, private storage, scan logging, and the whole camera save flow against the real project |
+| Dashboard | `python -m unittest tests.test_dashboard` | Nothing (add `RUN_LIVE=1` to also read Supabase) | The dashboard renders without errors on sample and live data |
+| Barcode prototype | `pytest prototypes/tests` | `pip install opencv-python pyzbar pytest`, `brew install zbar` | Barcode decoding, product lookup, debounce and server reporting |
+| ML | `(cd ml && pytest tests/unit)` | `pip install -r ml/requirements/tests.txt` | Data preparation, taxonomy, inference policy, Kaggle tooling |
+| Firmware | `(cd firmware && pio run -e esp32s3)` | PlatformIO, and `firmware/include/secrets.h` (see [Firmware](#8-firmware)) | The kiosk firmware compiles for the board |
+
+Tests marked `RUN_LIVE=1` use the real Supabase project. Every row and file
+they create is tagged `TEST-…` and deleted when the test finishes. All other
+tests use fakes and touch nothing outside your machine.
+
+To run every Python check in one go:
+
 ```bash
-source .venv/bin/activate
-
-# Server: routes, validation and classification with the real model
-python -m unittest tests.test_server
-
-# Supabase integration (talks to the real project in .env; cleans up after itself)
-RUN_LIVE=1 python -m unittest tests.test_supabase
-
-# Barcode prototype (needs the zbar library: brew install zbar)
-pip install opencv-python pyzbar pytest
-pytest prototypes/tests
-
-# ML unit tests and benchmarks
-pip install -r ml/requirements/tests.txt
-cd ml && pytest tests/unit && cd ..
-
-# Firmware
-cd firmware
-pio run -e esp32s3      # build for the board
-pio test -e test_native # native UI tests
+RUN_LIVE=1 python -m unittest tests.test_server tests.test_supabase tests.test_dashboard
 ```
+
+### 1. Server
+
+```bash
+python -m unittest tests.test_server
+```
+
+Runs in about two seconds with no database. The database is replaced by a fake,
+so these tests check what the server *sends* to Supabase without connecting
+to it. `ClassifyTests` loads the real model, so a broken or mismatched model
+checkpoint fails here first.
+
+### 2. Database (Supabase)
+
+```bash
+RUN_LIVE=1 python -m unittest tests.test_supabase -v
+```
+
+Reads the keys from `.env`. It checks that the three tables and the storage
+bucket exist, that the bucket is private, that barcode scans write to
+`scanner_events` and `transactions`, and that the kiosk's two save steps
+(`/api/image`, then `/api/transactions/finalize`) produce one transaction
+linked to its photo. Add `SUPABASE_PUBLISHABLE_KEY` to `.env` to also check
+that the public key can't read or write anything.
+
+### 3. Dashboard
+
+```bash
+python -m unittest tests.test_dashboard              # sample data only
+RUN_LIVE=1 python -m unittest tests.test_dashboard   # plus the live database
+```
+
+These run the dashboard headlessly with Streamlit's test runner. To check it
+by eye, run `./run.sh dashboard`, open `http://localhost:8501`, and switch the
+sidebar's **Data source** between **Sample data** and **Live database**. Live
+data is cached for 10 seconds; use **Refresh database** to reload sooner.
+
+### 4. The full data flow, without the kiosk
+
+You can send the kiosk's three requests yourself with `curl` and watch the
+result reach the dashboard. Start the server (`./run.sh`) and the dashboard
+(`./run.sh dashboard`) in two terminals, then in a third, using any photo of an
+item saved as `item.jpg`:
+
+```bash
+# Is the server up, and is the model loaded?
+curl http://localhost:8000/health
+
+# Step 1: classify the photo. Nothing is saved.
+curl -F "file=@item.jpg;type=image/jpeg" http://localhost:8000/classify
+
+# Step 2: upload the photo. Copy the image_path it returns.
+curl --data-binary @item.jpg -H "Content-Type: image/jpeg" http://localhost:8000/api/image
+
+# Step 3: save the reviewed result, linked to the photo.
+curl -X POST http://localhost:8000/api/transactions/finalize \
+  -H "Content-Type: application/json" \
+  -d '{"original_category": "recycling", "category": "recycling",
+       "material": "Cardboard", "confidence": 0.91, "latency_ms": 850,
+       "image_path": "PASTE_IMAGE_PATH_HERE"}'
+```
+
+Within 10 seconds the transaction appears on the dashboard under **Live
+database**. To simulate a barcode scan instead:
+
+```bash
+curl -X POST http://localhost:8000/api/scan -H "Content-Type: application/json" \
+  -d '{"barcode": "012345678905", "item_name": "Water bottle",
+       "material": "plastic", "category": "recycling", "latency_ms": 120}'
+```
+
+These requests create **real rows**. Delete them afterwards in the Supabase
+Table Editor (`transactions`, `captures`, `scanner_events`) and the `captures`
+storage bucket. Every endpoint can also be tried from the browser at
+`http://localhost:8000/docs`.
+
+### 5. The full data flow, with the kiosk
+
+1. Start the server with `./run.sh` and copy the `SERVER_HOST` line it prints
+   into `firmware/include/secrets.h`, along with your Wi-Fi details.
+2. Flash and watch the logs:
+   ```bash
+   (cd firmware && pio run -e esp32s3 -t upload)
+   (cd firmware && pio device monitor -b 115200)
+   ```
+3. At boot the kiosk calls `/health`. Then walk up to it and hold an item in
+   front of the camera. The serial log shows each stage in order:
+
+   | Log prefix | Stage |
+   | --- | --- |
+   | `[App] Zone=… distance=…in` | Ultrasonic sensor sees you |
+   | `[Flow] Starting 3-second camera countdown.` | Capture is about to happen |
+   | `[API] Connecting to classifier…`, `[API] HTTP status: 200` | Step 1, `/classify` |
+   | `[IMAGE] Stored image path: …` | Step 2, photo uploaded |
+   | `[Database] Transaction saved: …` | Step 3, after you confirm or correct the result |
+
+4. The server terminal logs each request, and the transaction appears on the
+   dashboard. Scan the QR code on the idle screen to open the dashboard on a
+   phone.
+
+If the kiosk shows the Wi-Fi error screen or `[API] ERROR: Could not connect to
+classifier.`, check that the laptop and kiosk are on the same network and that
+`SERVER_HOST` is the laptop's current IP address (it changes between networks).
+
+### 6. Barcode prototype
+
+```bash
+pip install opencv-python pyzbar pytest
+brew install zbar             # system library pyzbar needs
+pytest prototypes/tests       # automated tests, no camera needed
+python prototypes/pc_proto_barcode.py   # live: hold a barcode up to the webcam
+```
+
+With the server running, each scan prints the product and posts it to
+`/api/scan`. Set `SMARTSORT_SERVER_URL` if the server is on another computer.
+
+### 7. ML
+
+```bash
+pip install -r ml/requirements/tests.txt
+(cd ml && pytest tests/unit)
+```
+
+The unit tests use synthetic images and mocked network, camera and Kaggle
+calls, so they check software behavior, not real-world accuracy. Accuracy is
+measured by the 450-image benchmark in `ml/tests/benchmarks/smart_sort_450/`
+(see its README).
+
+Two desktop demos let you try the model with a laptop webcam while the server
+is running. Neither saves anything to the database.
+
+```bash
+pip install opencv-python "qrcode[pil]" requests
+python ml/scripts/demos/pc_firmware_ui_demo.py   # mirrors the kiosk screens; click to scan
+
+pip install ultralytics
+(cd firmware && python desktop/yolo11n_pc_test.py --source 0)   # YOLO object trigger
+```
+
+### 8. Firmware
+
+The firmware reads your Wi-Fi details and the server address from
+`firmware/include/secrets.h`. It is gitignored, so create your own copy once:
+
+```bash
+cp firmware/include/secrets.example.h firmware/include/secrets.h
+# then edit it: WIFI_SSID, WIFI_PASSWORD, and SERVER_HOST (printed by ./run.sh)
+```
+
+The example values are enough to compile. Then:
+
+```bash
+(cd firmware && pio run -e esp32s3)             # compile for the board
+(cd firmware && pio run -e esp32s3 -t upload)   # compile and flash over USB
+```
+
+Without `secrets.h` the build stops with `fatal error: secrets.h: No such file
+or directory`.
+
+### Known issues
+
+- **Firmware desktop targets don't build.** `pio test -e test_native` (UI
+  tests) and `pio run -e sim` (desktop simulator) fail with
+  `'Arduino.h' file not found`. Since mid-November `src/ui/ui.cpp` uses the
+  camera and ESP32 memory functions directly, which don't exist on a laptop.
+  The board build is unaffected.
+- **Two ML unit tests fail on `main`**:
+  `test_data_ingestion.py::test_yolo_records_resolves_class_order_and_normalized_detection_box`
+  and `test_quiet_publisher.py::PublisherTests::test_workflow_gates_publishing_and_skips_repeat`.
+- **Kiosk correction buttons are out of date.** The "wrong material" buttons
+  and the server's accepted list still use the old material names, not the
+  model's current classes.
 
 ---
 

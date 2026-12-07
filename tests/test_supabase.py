@@ -13,8 +13,10 @@ key to .env as  SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
 import os
 import unittest
 import uuid
+from io import BytesIO
 
 import httpx
+from PIL import Image
 from supabase import create_client
 from fastapi.testclient import TestClient
 
@@ -25,7 +27,18 @@ LIVE = os.environ.get("RUN_LIVE") == "1"
 HAVE_KEYS = bool(os.environ.get("SUPABASE_URL") and os.environ.get("SUPABASE_SECRET_KEY"))
 PUBLISHABLE = os.environ.get("SUPABASE_PUBLISHABLE_KEY") or os.environ.get("SUPABASE_ANON_KEY")
 
-JPEG = b"\xff\xd8\xff\xe0smartsort-test-image\xff\xd9"   # tiny fake JPEG
+def make_jpeg() -> bytes:
+    """A small real JPEG. It must be a real image: save_image() opens and brightens it."""
+    buffer = BytesIO()
+    Image.new("RGB", (64, 48), (90, 120, 60)).save(buffer, format="JPEG")
+    return buffer.getvalue()
+
+
+JPEG = make_jpeg()
+
+
+def is_jpeg(data: bytes) -> bool:
+    return data[:2] == b"\xff\xd8"
 
 
 @unittest.skipUnless(LIVE, "set RUN_LIVE=1 to run tests against the real Supabase project")
@@ -34,6 +47,7 @@ class SupabaseLiveTests(unittest.TestCase):
     def setUp(self):
         self.tag = f"TEST-{uuid.uuid4().hex[:12]}"   # unique marker for this test's rows
         self.paths = []                              # storage files to delete afterwards
+        self.transaction_ids = []                    # camera rows (no barcode) to delete
         self.repo = db.SupabaseRepo()
         self.addCleanup(self.cleanup)
 
@@ -41,6 +55,8 @@ class SupabaseLiveTests(unittest.TestCase):
         c = db.client()
         c.table("transactions").delete().eq("barcode", self.tag).execute()
         c.table("scanner_events").delete().eq("barcode", self.tag).execute()
+        if self.transaction_ids:
+            c.table("transactions").delete().in_("id", self.transaction_ids).execute()
         if self.paths:
             c.table("captures").delete().in_("storage_path", self.paths).execute()
             c.storage.from_(db.BUCKET).remove(self.paths)
@@ -104,13 +120,14 @@ class SupabaseLiveTests(unittest.TestCase):
         self.assertTrue(path.endswith(".jpg"))
         rows = self.rows("captures", column="storage_path", value=path)
         self.assertEqual(len(rows), 1)
-        self.assertEqual(rows[0]["size_bytes"], len(JPEG))
 
+        # The stored file is the brightened copy, so compare it with itself, not the input.
         downloaded = db.client().storage.from_(db.BUCKET).download(path)
-        self.assertEqual(downloaded, JPEG)
+        self.assertTrue(is_jpeg(downloaded))
+        self.assertEqual(rows[0]["size_bytes"], len(downloaded))
 
         url = db.signed_url(path, seconds=60)
-        self.assertEqual(httpx.get(url).content, JPEG)
+        self.assertEqual(httpx.get(url).content, downloaded)
 
     def test_bucket_is_private(self):
         path = self.repo.save_image(JPEG)
@@ -137,7 +154,28 @@ class SupabaseLiveTests(unittest.TestCase):
         self.assertEqual(response.status_code, 201)
         path = response.json()["image_path"]
         self.paths.append(path)
-        self.assertEqual(db.client().storage.from_(db.BUCKET).download(path), JPEG)
+        self.assertTrue(is_jpeg(db.client().storage.from_(db.BUCKET).download(path)))
+
+    def test_camera_flow_end_to_end(self):
+        """The kiosk's save steps: photo upload, then the reviewed result linked to it."""
+        client = TestClient(app)
+        upload = client.post("/api/image", content=JPEG, headers={"Content-Type": "image/jpeg"})
+        self.assertEqual(upload.status_code, 201)
+        path = upload.json()["image_path"]
+        self.paths.append(path)
+
+        response = client.post("/api/transactions/finalize", json={
+            "original_category": "recycling", "category": "trash",   # user corrected it
+            "material": "Cardboard", "confidence": 0.8, "latency_ms": 250,
+            "feedback_reason": self.tag, "image_path": path})
+        self.assertEqual(response.status_code, 201)
+        transaction_id = response.json()["transaction_id"]
+        self.transaction_ids.append(transaction_id)
+
+        row = self.rows("transactions", column="id", value=transaction_id)[0]
+        self.assertEqual((row["input_method"], row["category"], row["bin_direction"],
+                          row["feedback_provided"], row["image_path"]),
+                         ("image", "trash", "right", True, path))
 
     # ------------------------------------------------------------ security
     @unittest.skipUnless(PUBLISHABLE, "add SUPABASE_PUBLISHABLE_KEY to .env to run this")
