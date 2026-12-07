@@ -82,13 +82,13 @@ class FinalizedReview(BaseModel):
     image_path: str | None = None
     material: str | None = None
     changed_material: Literal[
+        "aluminum_can",
+        "battery",
         "cardboard",
+        "electronics",
         "glass",
-        "metal",
         "paper",
-        "plastic",
-        "rubber",
-        "textile",
+        "plastic_container",
         "trash",
     ] | None = None
 

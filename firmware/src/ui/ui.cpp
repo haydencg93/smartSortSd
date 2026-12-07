@@ -7,6 +7,10 @@
 #include <qrcode.h>
 
 namespace ui {
+
+// Defined at the bottom of this file, but the navigation timers above need it.
+void show_idle();
+
 namespace {
 
 // ---------------------------------------------------------------------------
@@ -40,6 +44,7 @@ struct State {
     Bin  corrected = Bin::Recycle;   // what the user says is right
     char item[48]  = "";
     const char* changed_material = nullptr;
+    lv_obj_t* pick_return = nullptr;   // result screen the correction flow started from
 
     float confidence = 0.0f;
     float latency_ms = 0.0f;
@@ -69,8 +74,11 @@ struct State {
     lv_obj_t* res_arrow    = nullptr;
     lv_obj_t* res_detected = nullptr;
     lv_obj_t* result_metrics = nullptr;
+    lv_obj_t* special_detected = nullptr;
     lv_obj_t* special_metrics = nullptr;
     lv_obj_t* review_metrics = nullptr;
+    lv_obj_t* special_buttons = nullptr;
+    lv_obj_t* special_banner  = nullptr;
     lv_obj_t* res_buttons  = nullptr;
     lv_obj_t* res_ok_label = nullptr;
     lv_obj_t* res_banner   = nullptr;
@@ -332,6 +340,24 @@ void apply_result(Bin bin, bool corrected) {
     }
 }
 
+// Restyle the special-disposal screen.
+// corrected=true gives the "Thanks for your feedback!" version.
+void apply_special(bool corrected) {
+    char buf[80];
+    snprintf(buf, sizeof buf, "Detected: %s", S.item);
+    lv_label_set_text(S.special_detected, buf);
+
+    set_metrics(S.special_metrics, S.confidence, S.latency_ms);
+
+    if (corrected) {
+        lv_obj_add_flag(S.special_buttons, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_remove_flag(S.special_banner, LV_OBJ_FLAG_HIDDEN);
+    } else {
+        lv_obj_remove_flag(S.special_buttons, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_flag(S.special_banner, LV_OBJ_FLAG_HIDDEN);
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Button handlers (this is where navigation between pages happens)
 // ---------------------------------------------------------------------------
@@ -348,8 +374,9 @@ void on_looks_right(lv_event_t*) {
     show_qr();
 }
 
-// Screen 4/5 "That's wrong"  ->  Screen 6
+// Screen 4/5/5b "That's wrong"  ->  Screen 6
 void on_thats_wrong(lv_event_t*) {
+    S.pick_return = lv_screen_active();
     arm_timeout(T_CORRECT_MS, timeout_to_idle);
     go(S.scr_pick);
 }
@@ -361,10 +388,10 @@ void on_pick_bin(lv_event_t* e) {
     go(S.scr_reason);
 }
 
-// Screen 6 Cancel  ->  back to the original result (no logging)
+// Screen 6 Cancel  ->  back to the result screen it was opened from (no logging)
 void on_cancel(lv_event_t*) {
     arm_timeout(T_RESULT_MS, timeout_result_to_idle);
-    go(S.scr_result);
+    go(S.pick_return ? S.pick_return : S.scr_result);
 }
 
 // Screen 9: User selects the material they believe the item actually is.
@@ -632,7 +659,7 @@ void build_result() {                     // Screens 4, 5, 8 (same widgets, rest
     lv_obj_set_style_radius(S.res_banner, 14, 0);
     lv_obj_set_style_bg_color(S.res_banner, C_MINT, 0);
     lv_obj_set_style_bg_opa(S.res_banner, LV_OPA_COVER, 0);
-    lv_obj_center(make_label(S.res_banner, "Thanks! Your correction was logged.",
+    lv_obj_center(make_label(S.res_banner, "Thanks for your feedback!",
                              &lv_font_montserrat_16, C_GREEN));
     lv_obj_add_flag(S.res_banner, LV_OBJ_FLAG_HIDDEN);
 
@@ -681,26 +708,28 @@ void build_material() {                   // Screen 9
     );
 
     struct MaterialOption {
-        const char* name;
+        const char* label;   // text on the button
+        const char* value;   // sent to the server; matches the classifier labels
         int32_t x;
         int32_t y;
     };
 
+    // Same options and order as the demo (pc_firmware_ui_demo.py).
     const MaterialOption materials[] = {
-        {"Cardboard", 30, 68},
-        {"Glass",     250, 68},
-        {"Metal",     30, 116},
-        {"Paper",     250, 116},
-        {"Plastic",   30, 164},
-        {"Rubber",    250, 164},
-        {"Textile",   30, 212},
-        {"Trash",     250, 212},
+        {"Aluminum Can",      "aluminum_can",       30,  68},
+        {"Battery",           "battery",          250,  68},
+        {"Cardboard",         "cardboard",         30, 116},
+        {"Electronics",       "electronics",      250, 116},
+        {"Glass",             "glass",             30, 164},
+        {"Paper",             "paper",            250, 164},
+        {"Plastic Container", "plastic_container", 30, 212},
+        {"Trash",             "trash",            250, 212},
     };
 
     for (const MaterialOption& m : materials) {
         make_button(
             S.scr_material,
-            m.name,
+            m.label,
             m.x,
             m.y,
             200,
@@ -711,7 +740,7 @@ void build_material() {                   // Screen 9
             2,
             C_RUST,
             on_pick_material,
-            (void*)m.name
+            (void*)m.value
         );
     }
 
@@ -738,35 +767,45 @@ void on_special_done(lv_event_t*) {
     if (S.cb.on_next_scan_ready) S.cb.on_next_scan_ready();
 }
 
+// Screen 5b: special disposal. Matches the demo: rust background, what was
+// detected, where to take it, the metrics, and the same review buttons as the
+// result screen ("Looks right" / "That's wrong").
 void build_special_disposal() {
-    S.scr_special = new_screen(C_WHITE);
+    S.scr_special = new_screen(C_RUST);
 
-    make_header(S.scr_special, "SPECIAL DISPOSAL", C_RUST);
+    lv_obj_t* title = make_label(S.scr_special, "SPECIAL DISPOSAL",
+                                 &lv_font_montserrat_28, C_WHITE);
+    lv_obj_align(title, LV_ALIGN_TOP_MID, 0, 22);
 
-    lv_obj_t* panel = make_box(S.scr_special, 40, 78, 400, 116);
-    lv_obj_set_style_radius(panel, 16, 0);
-    lv_obj_set_style_bg_color(panel, C_PEACH, 0);
-    lv_obj_set_style_bg_opa(panel, LV_OPA_COVER, 0);
-    lv_obj_set_style_border_width(panel, 2, 0);
-    lv_obj_set_style_border_color(panel, C_RUST, 0);
+    S.special_detected = make_label(S.scr_special, "Detected: Unknown item",
+                                    &lv_font_montserrat_20, C_WHITE);
+    lv_obj_align(S.special_detected, LV_ALIGN_TOP_MID, 0, 81);
 
-    lv_obj_t* message = make_label(panel, "This item needs a\nseparate disposal option.", &lv_font_montserrat_28, C_RUST);
-    lv_obj_center(message);
+    lv_obj_t* action = make_label(S.scr_special, "Use an approved collection point.",
+                                  &lv_font_montserrat_20, C_WHITE);
+    lv_obj_align(action, LV_ALIGN_TOP_MID, 0, 128);
 
-    lv_obj_t* detail = make_label(S.scr_special, "Do not place it in recycling or trash.\n"
-        "Use an approved collection point.", &lv_font_montserrat_16, C_TEXT);
+    lv_obj_t* note = make_label(S.scr_special, "Do not place in recycling or trash.",
+                                &lv_font_montserrat_16, C_WHITE);
+    lv_obj_align(note, LV_ALIGN_TOP_MID, 0, 172);
 
-    lv_obj_set_style_text_align(detail, LV_TEXT_ALIGN_CENTER, 0);
-    lv_obj_align(detail, LV_ALIGN_TOP_MID, 0, 207);
+    S.special_metrics = make_label(S.scr_special, "", &lv_font_montserrat_16, C_WHITE);
+    lv_obj_align(S.special_metrics, LV_ALIGN_TOP_MID, 0, 214);
 
-    S.special_metrics = make_label(
-        S.scr_special, "", &lv_font_montserrat_16, C_TEXT
-    );
+    S.special_buttons = make_box(S.scr_special, 30, 250, 420, 60);
+    make_button(S.special_buttons, "Looks right", 0, 0, 200, 60, C_WHITE, C_RUST,
+                &lv_font_montserrat_20, 0, C_WHITE, on_looks_right, nullptr);
+    make_button(S.special_buttons, "That's wrong", 220, 0, 200, 60, C_PEACH, C_RUST,
+                &lv_font_montserrat_20, 2, C_WHITE, on_thats_wrong, nullptr);
 
-    lv_obj_align(S.special_metrics, LV_ALIGN_TOP_MID, 0, 238);
-
-    make_button(S.scr_special, "Return to start", 140, 263, 200, 46, C_GREEN, C_WHITE,
-        &lv_font_montserrat_20, 0, C_GREEN, on_special_done, nullptr);
+    // "Thanks" banner shown instead of the buttons after a correction.
+    S.special_banner = make_box(S.scr_special, 30, 254, 420, 52);
+    lv_obj_set_style_radius(S.special_banner, 14, 0);
+    lv_obj_set_style_bg_color(S.special_banner, C_MINT, 0);
+    lv_obj_set_style_bg_opa(S.special_banner, LV_OPA_COVER, 0);
+    lv_obj_center(make_label(S.special_banner, "Thanks for your feedback!",
+                             &lv_font_montserrat_16, C_GREEN));
+    lv_obj_add_flag(S.special_banner, LV_OBJ_FLAG_HIDDEN);
 }
 
 void build_manual_review() {
@@ -1015,10 +1054,15 @@ void show_special_disposal(float confidence, float latency_ms) {
     stop_preview();
     cancel_timeout();
 
+    S.shown = Bin::SpecialDisposal;
     S.confidence = confidence;
     S.latency_ms = latency_ms;
 
-    set_metrics(S.special_metrics, confidence, latency_ms);
+    // The API does not pass the detected label here; show the same placeholder
+    // the result screen falls back to.
+    snprintf(S.item, sizeof S.item, "%s", "Unknown item");
+
+    apply_special(/*corrected=*/false);
 
     arm_timeout(T_RESULT_MS, timeout_result_to_idle);
     go(S.scr_special);
