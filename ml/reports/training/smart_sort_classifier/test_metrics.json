@@ -1,0 +1,242 @@
+{
+  "architecture": "efficientnet_b2",
+  "test_image_count": 2238,
+  "accuracy": 0.8771224307417337,
+  "precision_macro": 0.8494965038812167,
+  "recall_macro": 0.8876864844244616,
+  "f1_macro": 0.8658170767132487,
+  "auc_roc_macro_ovr": 0.9843966285639161,
+  "map_macro_ovr": 0.9235039462322622,
+  "auc_roc_by_category": {
+    "Cardboard": 0.9940336541790735,
+    "Electronics": 0.9993505090841156,
+    "Glass": 0.9934969372768631,
+    "Paper": 0.9781468684541971,
+    "Trash": 0.9602816762275707,
+    "Plastic Container": 0.983924918554436,
+    "Aluminum Can": 0.9815418361711561
+  },
+  "average_precision_by_category": {
+    "Cardboard": 0.9686033407471535,
+    "Electronics": 0.99798177398845,
+    "Glass": 0.9698009252623505,
+    "Paper": 0.9198997585428583,
+    "Trash": 0.9124807398985315,
+    "Plastic Container": 0.8990933336604673,
+    "Aluminum Can": 0.7966677515260242
+  },
+  "categories": [
+    "Cardboard",
+    "Electronics",
+    "Glass",
+    "Paper",
+    "Trash",
+    "Plastic Container",
+    "Aluminum Can"
+  ],
+  "confusion_matrix": {
+    "rows_actual": [
+      "Cardboard",
+      "Electronics",
+      "Glass",
+      "Paper",
+      "Trash",
+      "Plastic Container",
+      "Aluminum Can"
+    ],
+    "columns_predicted": [
+      "Cardboard",
+      "Electronics",
+      "Glass",
+      "Paper",
+      "Trash",
+      "Plastic Container",
+      "Aluminum Can",
+      "Other model output"
+    ],
+    "values": [
+      [
+        166,
+        0,
+        0,
+        8,
+        1,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        362,
+        0,
+        2,
+        2,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        5,
+        333,
+        2,
+        6,
+        9,
+        1,
+        0
+      ],
+      [
+        13,
+        0,
+        5,
+        345,
+        33,
+        4,
+        5,
+        0
+      ],
+      [
+        7,
+        3,
+        17,
+        54,
+        477,
+        36,
+        15,
+        0
+      ],
+      [
+        1,
+        0,
+        15,
+        1,
+        14,
+        230,
+        7,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        3,
+        5,
+        1,
+        50,
+        0
+      ]
+    ]
+  },
+  "per_category": {
+    "Cardboard": {
+      "loss": 0.2561977942180611,
+      "loss_median": 0.0007375142886303365,
+      "loss_p25": 8.010543024283834e-05,
+      "loss_p75": 0.007943038595840335,
+      "accuracy": 0.9485714285714286,
+      "correct_count": 166,
+      "incorrect_count": 9,
+      "precision": 0.8877005347593583,
+      "recall": 0.9485714285714286,
+      "f1": 0.9171270718232044,
+      "support": 175,
+      "auc_roc_ovr": 0.9940336541790735,
+      "average_precision": 0.9686033407471535
+    },
+    "Electronics": {
+      "loss": 0.04477076886334865,
+      "loss_median": 7.098661080817692e-05,
+      "loss_p25": 1.8358061424805783e-05,
+      "loss_p75": 0.00032946994178928435,
+      "accuracy": 0.9890710382513661,
+      "correct_count": 362,
+      "incorrect_count": 4,
+      "precision": 0.9783783783783784,
+      "recall": 0.9890710382513661,
+      "f1": 0.9836956521739131,
+      "support": 366,
+      "auc_roc_ovr": 0.9993505090841156,
+      "average_precision": 0.99798177398845
+    },
+    "Glass": {
+      "loss": 0.2635143029086607,
+      "loss_median": 0.00018207560060545802,
+      "loss_p25": 2.387137510595494e-05,
+      "loss_p75": 0.0027209718828089535,
+      "accuracy": 0.9353932584269663,
+      "correct_count": 333,
+      "incorrect_count": 23,
+      "precision": 0.9,
+      "recall": 0.9353932584269663,
+      "f1": 0.9173553719008265,
+      "support": 356,
+      "auc_roc_ovr": 0.9934969372768631,
+      "average_precision": 0.9698009252623505
+    },
+    "Paper": {
+      "loss": 0.512860477996525,
+      "loss_median": 0.0008946230518631637,
+      "loss_p25": 3.9219088648678735e-05,
+      "loss_p75": 0.08581916242837906,
+      "accuracy": 0.8518518518518519,
+      "correct_count": 345,
+      "incorrect_count": 60,
+      "precision": 0.8313253012048193,
+      "recall": 0.8518518518518519,
+      "f1": 0.8414634146341463,
+      "support": 405,
+      "auc_roc_ovr": 0.9781468684541971,
+      "average_precision": 0.9198997585428583
+    },
+    "Trash": {
+      "loss": 0.9114824381087179,
+      "loss_median": 0.022705694660544395,
+      "loss_p25": 0.0011508992174640298,
+      "loss_p75": 0.6110066175460815,
+      "accuracy": 0.7832512315270936,
+      "correct_count": 477,
+      "incorrect_count": 132,
+      "precision": 0.8866171003717472,
+      "recall": 0.7832512315270936,
+      "f1": 0.8317349607672189,
+      "support": 609,
+      "auc_roc_ovr": 0.9602816762275707,
+      "average_precision": 0.9124807398985315
+    },
+    "Plastic Container": {
+      "loss": 0.46019391727209813,
+      "loss_median": 0.002775087603367865,
+      "loss_p25": 0.00031531844433629885,
+      "loss_p75": 0.07157020270824432,
+      "accuracy": 0.8582089552238806,
+      "correct_count": 230,
+      "incorrect_count": 38,
+      "precision": 0.8214285714285714,
+      "recall": 0.8582089552238806,
+      "f1": 0.8394160583941606,
+      "support": 268,
+      "auc_roc_ovr": 0.983924918554436,
+      "average_precision": 0.8990933336604673
+    },
+    "Aluminum Can": {
+      "loss": 0.9114651214796734,
+      "loss_median": 0.0009182051289826632,
+      "loss_p25": 9.047574712894857e-05,
+      "loss_p75": 0.07939858548343182,
+      "accuracy": 0.847457627118644,
+      "correct_count": 50,
+      "incorrect_count": 9,
+      "precision": 0.6410256410256411,
+      "recall": 0.847457627118644,
+      "f1": 0.7299270072992701,
+      "support": 59,
+      "auc_roc_ovr": 0.9815418361711561,
+      "average_precision": 0.7966677515260242
+    }
+  },
+  "metric_definitions": {
+    "auc_roc": "Macro one-vs-rest ROC AUC across the seven reporting categories",
+    "map": "Macro mean average precision from one-vs-rest image-classification scores; not object-detection mAP@IoU",
+    "other_model_output": "A prediction from an internal class outside the seven-category focused test scope; scored as incorrect"
+  }
+}

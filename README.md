@@ -44,7 +44,7 @@ flowchart LR
     P --> C[ESP32-S3 camera<br/>captures JPEG]
     C -->|POST /classify| S[Smart Sort server]
     S --> M[Image classifier<br/>PyTorch]
-    M --> R[Location rules<br/>ml/rules/uiowa.json]
+    M --> R[Location rules<br/>ml/config/rules/uiowa.json]
     R -->|disposal decision| D[Touchscreen shows<br/>bin, confidence, reason]
     D --> F{User confirms<br/>or corrects}
     F -->|POST /api/image<br/>POST /api/transactions/finalize| DB[(Supabase<br/>Postgres + Storage)]
@@ -57,7 +57,7 @@ flowchart LR
 2. **Image capture.** After a short countdown, the ESP32-S3 captures a JPEG
    with its onboard camera and streams it to the server over Wi-Fi.
 3. **Classification.** The server runs the image through a convolutional neural
-   network (MobileNetV2 by default) that predicts the item's material, such as
+   network (currently EfficientNet-B2) that predicts the item's material, such as
    cardboard, glass, plastic container or battery.
 4. **Disposal decision.** The predicted material is looked up in the location's
    rules file. The model only answers "what is this?"; the rules answer "where
@@ -93,7 +93,7 @@ sequenceDiagram
     autonumber
     participant K as ESP32 kiosk
     participant S as Server (FastAPI :8000)
-    participant M as Classifier (ml/app.py)
+    participant M as Classifier (smartsort_ml/app.py)
     participant DB as Supabase
     participant D as Dashboard
 
@@ -117,7 +117,7 @@ sequenceDiagram
 
 | # | From → to | Payload | What happens | Stored |
 | --- | --- | --- | --- | --- |
-| 1 | Kiosk → `POST /classify` | JPEG, multipart field `file` | The server runs the model in `ml/app.py` and looks the material up in `ml/rules/uiowa.json`. Replies `{"classification": "recycling", "material": "Cardboard", "confidence": 0.91, "latency_ms": 34.2}`. | Nothing, so the answer comes back as fast as possible |
+| 1 | Kiosk → `POST /classify` | JPEG, multipart field `file` | The server runs the model in `ml/src/smartsort_ml/app.py` and looks the material up in `ml/config/rules/uiowa.json`. Replies `{"classification": "recycling", "material": "Cardboard", "confidence": 0.91, "latency_ms": 34.2}`. | Nothing, so the answer comes back as fast as possible |
 | 2 | Kiosk → `POST /api/image` | Same JPEG, raw body, `Content-Type: image/jpeg` | Sent in the background as soon as step 1 succeeds. `db.save_image()` brightens the photo and uploads it. Replies `{"image_path": "2026/12/06/143012-123456.jpg"}`. | Storage bucket `captures` and table `captures` |
 | 3 | Kiosk → `POST /api/transactions/finalize` | JSON: `original_category`, `category`, `material`, `changed_material`, `confidence`, `latency_ms`, `feedback_reason`, `image_path` | Sent when the user accepts or corrects the result. If the photo upload hasn't finished, the kiosk waits for it so the row links to its photo. The server sets `bin_direction` and `feedback_provided`. | Table `transactions` (`input_method = "image"`) |
 | — | Dashboard → Supabase | — | `db.fetch_transactions()` pages through `transactions`. | — |
@@ -128,7 +128,7 @@ sequenceDiagram
 | Step | Kiosk code (`firmware/src/app/demo_flow.cpp`) | Server code |
 | --- | --- | --- |
 | Countdown and capture | `demo_flow_start_scan()`, `step_analyze()` | — |
-| 1. Classify | `classifier_task` → `classify_image()` | `/classify` → `ml/app.py` `classify()` |
+| 1. Classify | `classifier_task` → `classify_image()` | `/classify` → `smartsort_ml/app.py` `classify()` |
 | Show result | `poll_classifier_result()` | — |
 | 2. Upload photo | `image_upload_task` → `upload_image()` | `server.receive_image()` → `db.save_image()` |
 | 3. Save review | `on_feedback()` → `save_review_task()` | `server.finalize_transaction()` → `db.save_camera_transaction()` |
@@ -158,8 +158,8 @@ sequenceDiagram
 | --- | --- | --- |
 | Kiosk firmware | `firmware/` | Runs on the ESP32-S3: sensors, camera, touchscreen UI and Wi-Fi networking |
 | Server | `server/` | One FastAPI service: serves classification, stores images and transactions |
-| Classifier | `ml/app.py` | Model loading, preprocessing, inference and rule lookup, exposed by the server as `/classify` |
-| Disposal rules | `ml/rules/uiowa.json` | Maps each material to a disposal decision, per location |
+| Classifier | `ml/src/smartsort_ml/app.py` | Model loading, preprocessing, inference and rule lookup, exposed by the server as `/classify` |
+| Disposal rules | `ml/config/rules/uiowa.json` | Maps each material to a disposal decision, per location |
 | Database | Supabase | `transactions`, `scanner_events` and `captures` tables, plus a private `captures` storage bucket |
 | Dashboard | `app/dashboard.py` | Streamlit analytics over the `transactions` table |
 | Barcode prototype | `prototypes/` | Webcam barcode scanner for packaged products |
@@ -211,7 +211,7 @@ server and is never shipped to the device.
 | Package / service | Purpose |
 | --- | --- |
 | [PyTorch](https://pytorch.org/) + torchvision | Model training and inference |
-| MobileNetV2 (ImageNet-pretrained) | Deployed classifier; the training code also compares MobileNetV3, EfficientNet, ResNet, RegNet, DenseNet, ConvNeXt and ShuffleNet |
+| EfficientNet-B2 (ImageNet-pretrained) | Deployed classifier; the training code also compares MobileNetV2/V3, ResNet, RegNet, DenseNet, ConvNeXt and ShuffleNet |
 | Kaggle Notebooks (GPU) | Cloud training runs |
 | GitHub Actions | Starts Kaggle training runs and retrieves and validates the resulting models |
 | Ultralytics YOLO11n + OpenCV | Experimental object detection for the desktop camera test |
@@ -246,13 +246,16 @@ smartSortSd/
 │   ├── server.py          FastAPI app: /health, /classify, /api/*
 │   └── db.py              Supabase data-access layer (the only module that talks to Supabase)
 ├── ml/
-│   ├── app.py             Classifier: model loading, preprocessing, inference, rules
-│   ├── rules/uiowa.json   Location-specific disposal rules
-│   ├── smart_sort_mobilenetv2_combined.pth            Deployed model weights
-│   ├── smart_sort_mobilenetv2_combined.classes.json   Class order and model metadata
-│   ├── setup_data.py, train_data.py, model_utils.py   Dataset preparation and training
+│   ├── src/smartsort_ml/  Python package
+│   │   ├── app.py         Classifier: model loading, preprocessing, inference, rules
+│   │   └── setup_data.py, train_data.py, model_utils.py, ...   Data preparation and training
+│   ├── config/rules/uiowa.json   Location-specific disposal rules
+│   ├── artifacts/models/  Model weights (.pth) with class order and metadata (.classes.json)
+│   ├── reports/           Training, benchmark and test reports
+│   ├── scripts/           Dataset download/backup, PC demos and prototypes
 │   ├── cloud/             Kaggle packaging, training runner and model validation
-│   └── tests/             ML unit tests, benchmarks and verification reports
+│   ├── archive/legacy/    Older classifier and report code, kept for reference
+│   └── tests/             ML unit, integration and benchmark tests
 ├── app/dashboard.py       Streamlit dashboard
 ├── firmware/              PlatformIO project for the ESP32-S3 kiosk
 │   ├── include/           Headers, including secrets.example.h
@@ -340,7 +343,7 @@ server address.
 | `SERVER_HOST` | IP address of the computer running `./run.sh` (never `127.0.0.1`) |
 | `SERVER_PORT` | Server port, normally `8000` |
 
-### Disposal rules: `ml/rules/uiowa.json`
+### Disposal rules: `ml/config/rules/uiowa.json`
 
 Each location maps material classes to one of `recycling`, `landfill`,
 `special_disposal` or `manual_review`. To support a new community, add a
@@ -368,12 +371,12 @@ recycling → left, trash → right.
 
 ## Machine-learning pipeline
 
-1. **Data preparation** (`ml/setup_data.py`, `ml/split_policy.py`): imports
+1. **Data preparation** (`smartsort_ml/setup_data.py`, `smartsort_ml/split_policy.py`): imports
    public waste-image datasets into one raw-data directory, records each
    source's license, maps labels onto the Smart Sort classes, and builds
    train/validation/test splits that keep photos of the same original item
    together.
-2. **Training** (`ml/train_data.py`): fine-tunes an ImageNet-pretrained
+2. **Training** (`smartsort_ml/train_data.py`): fine-tunes an ImageNet-pretrained
    network. Training can run locally or on Kaggle GPUs, started from the
    *Smart Sort – Start Kaggle GPU Architecture Sweep* GitHub Actions workflow,
    which compares several architectures.
@@ -381,12 +384,13 @@ recycling → left, trash → right.
    `ml/cloud/validate_model.py`): checks whether the Kaggle run finished,
    downloads the checkpoint, validates it and archives it as a candidate for
    review.
-4. **Evaluation** (`ml/tests/`): held-out benchmarks of 100 and 450 images
+4. **Evaluation** (`ml/tests/`): a held-out 450-image benchmark and unit tests
    produce accuracy, per-class results, confusion matrices and latency
    reports.
 
 The deployed model is
-`ml/smart_sort_mobilenetv2_combined.pth`. Its class order and preprocessing
+`ml/artifacts/models/smart_sort_classifier/smart_sort_classifier.pth`
+(override with `SMARTSORT_MODEL_PATH`). Its class order and preprocessing
 settings are read from the matching `.classes.json` file.
 
 ---
@@ -407,8 +411,8 @@ pip install opencv-python pyzbar pytest
 pytest prototypes/tests
 
 # ML unit tests and benchmarks
-pip install -r ml/tests/requirements-tests.txt
-pytest ml/tests
+pip install -r ml/requirements/tests.txt
+cd ml && pytest tests/unit && cd ..
 
 # Firmware
 cd firmware
@@ -425,3 +429,25 @@ references (GS1, WCAG 2.2, FCC Part 15, ISO/IEC TS 4213, 12791 and 42119-2),
 and the public-health, social, environmental, economic and global factors
 behind the design are documented in
 [docs/design-considerations.md](docs/design-considerations.md).
+
+---
+
+## ML dataset recovery and backup
+
+The prepared training dataset is hosted privately on Kaggle. Teammates need Kaggle access to `haydengamble/smartsort-prepared` and an authenticated Kaggle CLI installation.
+
+From the repository root in PowerShell, download and validate the prepared dataset with:
+
+```powershell
+python .\ml\scripts\data\download_kaggle_prepared.py
+```
+
+The script writes to the ignored `ml/data/kaggle_prepared/` directory, verifies the train/validation/test folders and aluminum-can class, and generates `source_index.csv` so samples can be filtered by source without changing the training folder layout. To choose another destination, pass `--destination`.
+
+Before removing local archives or benchmark assets, copy and hash-verify the available ML data to a mounted external drive:
+
+```powershell
+python .\ml\scripts\data\backup_ml_datasets.py --destination E:\SmartSortBackup
+```
+
+The backup script creates the destination folder if needed, records missing optional paths in `backup_manifest.json`, and never moves or deletes the originals. Confirm the printed file count and backup manifest before cleanup. The prepared Kaggle dataset contains prepared images and provenance, not every original source archive.

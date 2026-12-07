@@ -1,10 +1,10 @@
 """Smart Sort PC YOLO11n detector -> REAL nine-class MobileNetV2 FastAPI classifier.
 
 YOLO11n detects COCO *objects* and gates the camera trigger; the separately running
-ml/app.py classifies the cropped JPEG's *material*. These are distinct models.
+ml/src/smartsort_ml/app.py classifies the cropped JPEG's *material*. These are distinct models.
 
 Start server (terminal 1, from repository's ml directory):
-    python -m uvicorn app:app --host 127.0.0.1 --port 8000
+    python -m uvicorn smartsort_ml.app:app --host 127.0.0.1 --port 8000
 Run PC camera (terminal 2, from repository's firmware directory):
     python desktop/yolo11n_pc_test.py --source 0
 Test a file without camera / YOLO:
@@ -362,7 +362,7 @@ def main(argv=None) -> int:
     except (ClassificationAPIError, OSError, ValueError) as exc:
         print(f"[ERROR] {exc}", file=sys.stderr, flush=True)
         if not args.dry_run:
-            print("Start ml/app.py using: cd ml; python -m uvicorn app:app --host 127.0.0.1 --port 8000",
+            print("Start the API using: cd ml; python -m uvicorn smartsort_ml.app:app --host 127.0.0.1 --port 8000",
                   file=sys.stderr, flush=True)
         return 1
 

@@ -27,11 +27,11 @@ def run(args):
     previous = Path(args.previous)
     previous_sha = hashlib.sha256(previous.read_bytes()).hexdigest() if previous.is_file() else "none"
 
-    source_root = Path(__file__).resolve().parents[1]
+    source_root = Path(__file__).resolve().parents[1] / "src" / "smartsort_ml"
     source_names = (
         "train_data.py", "setup_data.py", "model_utils.py", "split_policy.py",
         "benchmark_architectures.py", "evaluate_test.py",
-        "generate_training_report.py", "export_metrics_workbook.py",
+        "generate_training_report.py", "export_metrics_workbook.py", "app.py",
     )
     source_hashes = {
         name: hashlib.sha256((source_root / name).read_text(encoding="utf-8-sig").encode("utf-8")).hexdigest()
@@ -70,7 +70,7 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--provenance", required=True)
     p.add_argument("--kernel", required=True)
-    p.add_argument("--previous", default="ml/smart_sort_classifier.pth")
+    p.add_argument("--previous", default="ml/artifacts/models/smart_sort_classifier/smart_sort_classifier.pth")
     p.add_argument("--min-accuracy", type=float, default=.85)
     p.add_argument("--min-macro-f1", type=float, default=.75)
     p.add_argument("--min-glass-recall", type=float, default=.80)

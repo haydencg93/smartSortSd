@@ -1,0 +1,69 @@
+{
+  "selected_architecture": "efficientnet_b2",
+  "selection_rule": "highest validation macro-F1; then validation accuracy; then lower CPU batch-1 latency",
+  "test_used_for_selection": false,
+  "screening": [
+    {
+      "architecture": "mobilenet_v2",
+      "screen_epochs": 8,
+      "validation_macro_f1": 0.8047485782224003,
+      "validation_accuracy": 0.8213488164359088,
+      "cpu_batch1_latency_ms": 33.82918153333018
+    },
+    {
+      "architecture": "mobilenet_v3_large",
+      "screen_epochs": 8,
+      "validation_macro_f1": 0.8231565360947025,
+      "validation_accuracy": 0.8410004466279589,
+      "cpu_batch1_latency_ms": 21.973852200001907
+    },
+    {
+      "architecture": "efficientnet_b0",
+      "screen_epochs": 8,
+      "validation_macro_f1": 0.8160470574068602,
+      "validation_accuracy": 0.8383206788744976,
+      "cpu_batch1_latency_ms": 42.325548233323694
+    },
+    {
+      "architecture": "efficientnet_b2",
+      "screen_epochs": 8,
+      "validation_macro_f1": 0.8490442273328466,
+      "validation_accuracy": 0.8624385886556498,
+      "cpu_batch1_latency_ms": 95.62199800002418
+    },
+    {
+      "architecture": "regnet_x_400mf",
+      "screen_epochs": 8,
+      "validation_macro_f1": 0.820689359707605,
+      "validation_accuracy": 0.8396605627512282,
+      "cpu_batch1_latency_ms": 25.711671099998057
+    },
+    {
+      "architecture": "resnet50",
+      "screen_epochs": 8,
+      "validation_macro_f1": 0.8498532687550002,
+      "validation_accuracy": 0.8642251004912908,
+      "cpu_batch1_latency_ms": 122.20723343334612
+    }
+  ],
+  "candidates": [
+    {
+      "architecture": "resnet50",
+      "best_epoch": 35,
+      "val_macro_f1": 0.8651339595078918,
+      "val_accuracy": 0.8767306833407771,
+      "cpu_batch1_latency_ms": 112.78057726667612,
+      "parameter_count": 23524424,
+      "completed_epochs": 45
+    },
+    {
+      "architecture": "efficientnet_b2",
+      "best_epoch": 30,
+      "val_macro_f1": 0.8688733445014838,
+      "val_accuracy": 0.8820902188476999,
+      "cpu_batch1_latency_ms": 96.96697503338024,
+      "parameter_count": 7712266,
+      "completed_epochs": 40
+    }
+  ]
+}

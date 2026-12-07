@@ -8,7 +8,7 @@ Endpoints, in the order a camera scan uses them
 -----------------------------------------------
 GET  /health     Is the server up and is the model loaded? (checked at boot)
 POST /classify   1. Photo (multipart field "file") -> disposal decision.
-                    Runs the model in ml/app.py. Saves nothing, so it stays fast.
+                    Runs the model in ml/src/smartsort_ml/app.py. Saves nothing, so it stays fast.
 POST /api/image  2. Same photo as raw JPEG -> Supabase Storage. Returns image_path.
 POST /api/transactions/finalize
                  3. The result after the user confirms or corrects it, plus
@@ -19,7 +19,6 @@ Start it from the project root with:  ./run.sh
 Docs:  http://<this-pc>:8000/docs
 """
 
-import importlib.util
 import logging
 import sys
 from contextlib import asynccontextmanager
@@ -38,21 +37,10 @@ logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(messag
 log = logging.getLogger("smartsort")
 
 
-def load_ml_app():
-    """Load the ML team's classifier (ml/app.py) so this server can serve /classify.
-
-    ml/app.py imports model_utils and setup_data from ml/, so ml/ goes on the path.
-    It is loaded under its own name because `app` is also the dashboard folder.
-    """
-    ml_dir = Path(__file__).resolve().parents[1] / "ml"
-    sys.path.append(str(ml_dir))
-    spec = importlib.util.spec_from_file_location("smartsort_ml_app", ml_dir / "app.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-ml = load_ml_app()
+# The ML team's classifier lives in the ml/src/smartsort_ml package. Putting
+# ml/src on the path lets this server import it without installing it.
+sys.path.append(str(Path(__file__).resolve().parents[1] / "ml" / "src"))
+from smartsort_ml import app as ml  # noqa: E402
 
 MAX_IMAGE_BYTES = 2_000_000      # reject photos larger than ~2 MB
 
@@ -68,7 +56,7 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(title="Smart Sort", lifespan=lifespan)
 
-# The classifier keeps its own code in ml/app.py; the server just exposes it.
+# The classifier keeps its own code in smartsort_ml/app.py; the server just exposes it.
 app.add_api_route("/classify", ml.classify, methods=["POST"],
                   response_model=ml.ClassificationResponse)
 

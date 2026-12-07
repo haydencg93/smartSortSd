@@ -1,0 +1,3 @@
+# Downloaded benchmark image candidates / review manifests / reports are local.
+__pycache__/
+.pytest_cache/

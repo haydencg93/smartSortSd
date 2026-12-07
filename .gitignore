@@ -1,12 +1,18 @@
 # ML datasets
-ml/data
+ml/data/
 ml/data_6class
 ml/raw_data
+ml/day1_focused_9class/
+ml/day1_original_9class/
+ml/incoming_realwaste/
+/ml/realwaste.zip
+/ml/cloud/day1_upload_20261129/smartsort_bundle.zip
 
 # Python-generated files
 __pycache__/
 *.py[cod]
 .pytest_cache/
+*.egg-info/
 
 # OS / editor
 .DS_Store
@@ -27,6 +33,7 @@ waste_sorter.db-shm
 *.log
 ml/git_status.txt
 *.csv.
+README_INFERENCE_ONLY.MD
 
 # Locally downloaded benchmark images
 # Regenerate using prepare_neoavara.py
@@ -37,8 +44,24 @@ ml/tests/heldout_neoavara/*.csv
 
 # Generated benchmark preview dashboard
 ml/tests/SmartSort_100_Image_Benchmark/SmartSort_100_Image_Report.html
+ml/tests/smartsort_450_results/thumbnails/
 
-# Firmware
+# Local report thumbnails generated from the training report.
+ml/reports/training/smart_sort_classifier/visual_report/thumbnails/
+
+# Generated benchmark and test reports; keep the directory guides tracked.
+ml/reports/benchmarks/*
+!ml/reports/benchmarks/README.md
+ml/reports/testing/*
+!ml/reports/testing/README.md
+
+# Locally generated Kaggle upload and kernel bundles
+/kaggle_kernel_aluminum_v1/
+/kaggle_upload/
+/kaggle_upload_v2/
+/kaggle_upload_aluminum_v1/
+
+# firmware
 firmware/.pio
 firmware/.vscode/.browse.c_cpp.db*
 firmware/.vscode/c_cpp_properties.json
@@ -49,14 +72,3 @@ ml/.venv/
 
 # Local ESP32 Wi-Fi credentials
 firmware/include/secrets.h
-
-README_INFERENCE_ONLY.MD
-
-ml/day1_focused_9class/
-ml/day1_original_9class/
-ml/incoming_realwaste/
-ml/tests/smartsort_450_results/thumbnails/
-
-# Large ML datasets and training bundles
-/ml/cloud/day1_upload_20261129/smartsort_bundle.zip
-/ml/realwaste.zip

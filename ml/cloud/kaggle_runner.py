@@ -1,7 +1,7 @@
 """Template: built into one self-contained Kaggle script by build_kernel.py.
 
 KAGGLE_CONFIG and EMBEDDED_SOURCES are provided by the builder. Do not push
-this template by itself. Uses existing ml/train_data.py, ml/setup_data.py.
+This template by itself. Uses the existing smartsort_ml package.
 """
 import hashlib
 import json
@@ -120,7 +120,11 @@ def main():
     src_dir = WORK_ROOT / "_smartsort_code"
     src_dir.mkdir(parents=True, exist_ok=True)
     for filename, source in EMBEDDED_SOURCES.items():
-        (src_dir / filename).write_text(source, encoding="utf-8")
+        destination = src_dir / filename
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_text(source, encoding="utf-8")
+    (src_dir / "smartsort_ml" / "__init__.py").write_text(
+        '"""Embedded Smart Sort ML package."""\n', encoding="utf-8")
     sys.path.insert(0, str(src_dir))
 
     import torch
@@ -145,7 +149,7 @@ def main():
             if item.is_dir():
                 (links / item.name).symlink_to(item, target_is_directory=True)
         shutil.copy2(data_root / "sources.json", output_raw / "sources.json")
-        import setup_data
+        from smartsort_ml import setup_data
         original_reader = setup_data._read_registered_sources
         def resolved_reader(root, allow_non_cc0):
             sources = original_reader(root, allow_non_cc0)
@@ -168,7 +172,7 @@ def main():
     final_output = WORK_ROOT / f"{MODEL_NAME}.pth"
     initial_sha = None
     sweep_command = [
-        sys.executable, str(src_dir / "benchmark_architectures.py"),
+        sys.executable, "-m", "smartsort_ml.benchmark_architectures",
         "--data", str(data_root),
         "--output", str(final_output),
         "--run-dir", str(WORK_ROOT),
@@ -190,7 +194,9 @@ def main():
         sweep_command.extend(["--init-checkpoint", str(initial)])
 
     print("Starting architecture comparison:", sweep_command, flush=True)
-    subprocess.run(sweep_command, check=True, cwd=WORK_ROOT)
+    child_env = os.environ.copy()
+    child_env["PYTHONPATH"] = str(src_dir) + os.pathsep + child_env.get("PYTHONPATH", "")
+    subprocess.run(sweep_command, check=True, cwd=WORK_ROOT, env=child_env)
     required_outputs = [final_output, final_output.with_suffix(".classes.json"),
                         final_output.with_suffix(".metrics.json"),
                         WORK_ROOT / "candidate_comparison.csv",
@@ -203,28 +209,28 @@ def main():
 
     # The sealed test split is evaluated once, after selecting the best candidate
     # using validation only. It is never passed to the optimizer or selector.
-    test_command = [sys.executable, str(src_dir / "evaluate_test.py"),
+    test_command = [sys.executable, "-m", "smartsort_ml.evaluate_test",
                     "--data", str(data_root), "--checkpoint", str(final_output),
                     "--output-dir", str(WORK_ROOT), "--threads", "1"]
-    subprocess.run(test_command, check=True, cwd=WORK_ROOT)
-    report_command = [sys.executable, str(src_dir / "generate_training_report.py"),
+    subprocess.run(test_command, check=True, cwd=WORK_ROOT, env=child_env)
+    report_command = [sys.executable, "-m", "smartsort_ml.generate_training_report",
                       "--run-dir", str(WORK_ROOT), "--data", str(data_root),
                       "--output", str(WORK_ROOT / "SmartSort_Training_Report.html")]
-    subprocess.run(report_command, check=True, cwd=WORK_ROOT)
+    subprocess.run(report_command, check=True, cwd=WORK_ROOT, env=child_env)
     try:
         import xlsxwriter  # noqa: F401
     except ImportError:
         subprocess.run([sys.executable, "-m", "pip", "install", "--quiet", "XlsxWriter"], check=True)
-    workbook_command = [sys.executable, str(src_dir / "export_metrics_workbook.py"),
+    workbook_command = [sys.executable, "-m", "smartsort_ml.export_metrics_workbook",
                         "--run-dir", str(WORK_ROOT),
                         "--output", str(WORK_ROOT / "SmartSort_Training_Metrics.xlsx")]
-    subprocess.run(workbook_command, check=True, cwd=WORK_ROOT)
+    subprocess.run(workbook_command, check=True, cwd=WORK_ROOT, env=child_env)
 
     selected_meta = json.loads(final_output.with_suffix(".classes.json").read_text(encoding="utf-8"))
     selected_metrics = json.loads(final_output.with_suffix(".metrics.json").read_text(encoding="utf-8"))
     test_metrics = json.loads((WORK_ROOT / "test_metrics.json").read_text(encoding="utf-8"))
     split_manifest = json.loads((WORK_ROOT / "source_manifest.json").read_text(encoding="utf-8"))
-    source_hashes = {name: hashlib.sha256(source.encode("utf-8")).hexdigest()
+    source_hashes = {Path(name).name: hashlib.sha256(source.encode("utf-8")).hexdigest()
                      for name, source in EMBEDDED_SOURCES.items()}
     record = {
         "completed_at_utc": datetime.now(timezone.utc).isoformat(),

@@ -89,17 +89,21 @@ def validate(args):
             raise SystemExit(f'Missing required Kaggle output {name}: {path}')
 
     root = Path(__file__).resolve().parents[1]
+    source_root = root / 'src' / 'smartsort_ml'
     import sys
-    sys.path.insert(0, str(root))
-    train_script, setup_script = root / 'train_data.py', root / 'setup_data.py'
-    model_utils_script, split_script = root / 'model_utils.py', root / 'split_policy.py'
-    benchmark_script = root / 'benchmark_architectures.py'
-    evaluator_script = root / 'evaluate_test.py'
-    report_script = root / 'generate_training_report.py'
-    workbook_script = root / 'export_metrics_workbook.py'
-    rules_path = root / 'rules' / 'uiowa.json'
+    sys.path.insert(0, str(root / 'src'))
+    train_script, setup_script = source_root / 'train_data.py', source_root / 'setup_data.py'
+    model_utils_script, split_script = source_root / 'model_utils.py', source_root / 'split_policy.py'
+    benchmark_script = source_root / 'benchmark_architectures.py'
+    evaluator_script = source_root / 'evaluate_test.py'
+    report_script = source_root / 'generate_training_report.py'
+    workbook_script = source_root / 'export_metrics_workbook.py'
+    app_script = source_root / 'app.py'
+    rules_path = root / 'config' / 'rules' / 'uiowa.json'
     test_metrics_path = directory / 'test_metrics.json'
-    for path in (train_script, setup_script, model_utils_script, split_script, benchmark_script, evaluator_script, report_script, workbook_script, rules_path, test_metrics_path):
+    for path in (train_script, setup_script, model_utils_script, split_script,
+                 benchmark_script, evaluator_script, report_script, workbook_script,
+                 app_script, rules_path, test_metrics_path):
         if not path.is_file():
             raise SystemExit(f'Missing current Smart Sort source, test results, or rules: {path}')
 
@@ -144,6 +148,7 @@ def validate(args):
         'evaluate_test.py': evaluator_script,
         'generate_training_report.py': report_script,
         'export_metrics_workbook.py': workbook_script,
+        'app.py': app_script,
     }
     recorded_hashes = run.get('source_hashes')
     if not isinstance(recorded_hashes, dict):
@@ -198,7 +203,7 @@ def validate(args):
 
     # Per-class epoch history is aggregated to the partner-facing categories only.
     allowed_epoch_categories = {'Cardboard', 'Electronics', 'Glass', 'Paper', 'Trash',
-                                'Plastic Container', 'Other materials'}
+                                'Plastic Container', 'Aluminum Can', 'Other materials'}
     with paths['class_epoch_metrics'].open(newline='', encoding='utf-8-sig') as stream:
         class_epoch_rows = list(csv.DictReader(stream))
     if not class_epoch_rows:
@@ -215,9 +220,10 @@ def validate(args):
                 raise SystemExit(f'Invalid {field} in per-class epoch log')
 
     # Confirm final independent test metrics, predictions, category quotas and split ratios.
-    expected_test_categories = ['Cardboard', 'Electronics', 'Glass', 'Paper', 'Trash', 'Plastic Container']
+    expected_test_categories = ['Cardboard', 'Electronics', 'Glass', 'Paper', 'Trash',
+                                'Plastic Container', 'Aluminum Can']
     if test_metrics.get('categories') != expected_test_categories:
-        raise SystemExit('Test metrics do not match the six agreed reporting categories')
+        raise SystemExit('Test metrics do not match the seven agreed reporting categories')
     if not isinstance(test_metrics.get('test_image_count'), int) or test_metrics['test_image_count'] < 1:
         raise SystemExit('Test metrics contain no independent test images')
     for key in ('accuracy', 'precision_macro', 'recall_macro', 'f1_macro',
@@ -257,7 +263,7 @@ def validate(args):
     split_summary = split_manifest.get('split_summary', {})
     internal_test = split_summary.get('test_actual_counts', {})
     internal_targets = split_summary.get('test_target_counts', {})
-    evaluated_labels = {'cardboard', 'electronics', 'battery', 'glass', 'paper',
+    evaluated_labels = {'aluminum_can', 'cardboard', 'electronics', 'battery', 'glass', 'paper',
                         'trash', 'plastic_container'}
     if set(internal_targets) != evaluated_labels or set(internal_test) != evaluated_labels:
         raise SystemExit('Per-category test targets do not match the agreed evaluated classes')
@@ -281,6 +287,7 @@ def validate(args):
         'Paper': int(internal_test.get('paper', 0)),
         'Trash': int(internal_test.get('trash', 0)),
         'Plastic Container': int(internal_test.get('plastic_container', 0)),
+        'Aluminum Can': int(internal_test.get('aluminum_can', 0)),
     }
     if observed != expected_actual:
         raise SystemExit(f'Test reporting-category counts disagree with split manifest: {observed} vs {expected_actual}')
@@ -301,7 +308,7 @@ def validate(args):
 
     # Check the real checkpoint tensors for its recorded architecture.
     state = torch.load(paths['model'], map_location='cpu', weights_only=True)
-    from model_utils import build_model, supported_architectures
+    from smartsort_ml.model_utils import build_model, supported_architectures
     if architecture not in supported_architectures():
         raise SystemExit(f'Unsupported checkpoint architecture: {architecture}')
     model, _weights = build_model(architecture, len(labels), pretrained=False)
@@ -366,7 +373,7 @@ def validate(args):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--directory', required=True)
-    parser.add_argument('--previous', default='ml/smart_sort_classifier.pth')
+    parser.add_argument('--previous', default='ml/artifacts/models/smart_sort_classifier/smart_sort_classifier.pth')
     parser.add_argument('--min-accuracy', type=float, default=.85)
     parser.add_argument('--min-macro-f1', type=float, default=.75)
     parser.add_argument('--min-glass-recall', type=float, default=.80)

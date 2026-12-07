@@ -35,6 +35,9 @@ jobs:
         with:
           python-version: '3.11'
 
+      - name: Install Smart Sort package
+        run: python -m pip install -e ml --no-deps
+
       - name: Install Kaggle CLI
         run: |
           python -m pip install --upgrade "kaggle==2.2.5" six
@@ -84,7 +87,7 @@ jobs:
           python ml/cloud/probe_kaggle_model.py \
             --provenance "$RUNNER_TEMP/model/cloud_run.json" \
             --kernel "$KAGGLE_OWNER/${KERNEL_SLUG:-smartsort-classifier-training}" \
-            --previous ml/smart_sort_classifier.pth \
+            --previous ml/artifacts/models/smart_sort_classifier/smart_sort_classifier.pth \
             --min-accuracy "${MIN_ACCURACY:-0.85}" \
             --min-macro-f1 "${MIN_F1:-0.75}" \
             --min-glass-recall "${MIN_GLASS:-0.80}" \
@@ -164,7 +167,7 @@ jobs:
         run: |
           python ml/cloud/validate_model.py \
             --directory "$RUNNER_TEMP/model" \
-            --previous ml/smart_sort_classifier.pth \
+            --previous ml/artifacts/models/smart_sort_classifier/smart_sort_classifier.pth \
             --min-accuracy "${MIN_ACCURACY:-0.85}" \
             --min-macro-f1 "${MIN_F1:-0.75}" \
             --min-glass-recall "${MIN_GLASS:-0.80}" \
@@ -188,12 +191,14 @@ jobs:
         shell: bash
         run: |
           # Do not silently overwrite the previous release or use raw datasets.
-          cp "$RUNNER_TEMP/model/smart_sort_classifier.pth" ml/
-          cp "$RUNNER_TEMP/model/smart_sort_classifier.classes.json" ml/
-          cp "$RUNNER_TEMP/model/smart_sort_classifier.metrics.json" ml/
+          cp "$RUNNER_TEMP/model/smart_sort_classifier.pth" ml/artifacts/models/smart_sort_classifier/
+          cp "$RUNNER_TEMP/model/smart_sort_classifier.classes.json" ml/artifacts/models/smart_sort_classifier/
+          cp "$RUNNER_TEMP/model/smart_sort_classifier.metrics.json" ml/artifacts/models/smart_sort_classifier/
           git config user.name "smart-sort-model-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -f ml/smart_sort_classifier.pth ml/smart_sort_classifier.classes.json ml/smart_sort_classifier.metrics.json
+          git add -f ml/artifacts/models/smart_sort_classifier/smart_sort_classifier.pth \
+            ml/artifacts/models/smart_sort_classifier/smart_sort_classifier.classes.json \
+            ml/artifacts/models/smart_sort_classifier/smart_sort_classifier.metrics.json
           if ! git diff --cached --quiet; then
             git commit -m "Update Smart Sort validated model ${MODEL_TAG}"
             git pull --rebase origin "$DEFAULT_BRANCH"

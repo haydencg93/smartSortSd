@@ -12,7 +12,7 @@ from pathlib import Path
 TRAINING_SOURCES = (
     "setup_data.py", "split_policy.py", "model_utils.py", "train_data.py",
     "benchmark_architectures.py", "evaluate_test.py",
-    "generate_training_report.py", "export_metrics_workbook.py",
+    "generate_training_report.py", "export_metrics_workbook.py", "app.py",
 )
 DEFAULT_ARCHITECTURES = "mobilenet_v2,mobilenet_v3_large,efficientnet_b0,efficientnet_b2,regnet_x_400mf,resnet50"
 
@@ -37,17 +37,17 @@ def build(args):
     if args.mode == "benchmark":
         if not args.kernel_source or args.kernel_source.count("/") != 1:
             raise SystemExit("--kernel-source owner/kernel-slug is required for benchmark mode")
-        evaluator = (repo / "ml" / "tests" / "SmartSort_450_Image_Benchmark"
+        evaluator = (repo / "ml" / "tests" / "benchmarks" / "smart_sort_450"
                      / "evaluate_downloaded_450.py")
         if not evaluator.is_file():
             raise SystemExit(f"Missing existing 450-image evaluator: {evaluator}")
         sources["evaluate_downloaded_450.py"] = evaluator.read_text(encoding="utf-8")
     else:
         for name in TRAINING_SOURCES:
-            path = repo / "ml" / name
+            path = repo / "ml" / "src" / "smartsort_ml" / name
             if not path.is_file():
                 raise SystemExit(f"Missing Smart Sort training source: {path}")
-            sources[name] = path.read_text(encoding="utf-8")
+            sources[f"smartsort_ml/{name}"] = path.read_text(encoding="utf-8")
 
     config = {
         "mode": args.mode,
