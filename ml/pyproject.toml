@@ -27,6 +27,7 @@ training = [
 ]
 pc-prototype = [
     "opencv-python>=4.7",
+    "qrcode[pil]>=7.4",
     "requests>=2.30",
 ]
 pc-prototype-yolo = [
@@ -42,6 +43,7 @@ test = [
     "pandas>=2",
     "PyYAML>=6",
     "pytest>=8",
+    "qrcode[pil]>=7.4",
     "requests>=2.30",
     "scikit-learn>=1.3",
     "xlsxwriter",
