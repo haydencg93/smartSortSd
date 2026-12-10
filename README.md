@@ -28,6 +28,7 @@ retraining the model.
 - [Technology stack](#technology-stack)
 - [Repository layout](#repository-layout)
 - [Getting started](#getting-started)
+- [Laptop webcam demo](#laptop-webcam-demo)
 - [Configuration](#configuration)
 - [Server API](#server-api)
 - [Machine-learning pipeline](#machine-learning-pipeline)
@@ -322,6 +323,30 @@ server address.
 
 ---
 
+## Laptop webcam demo
+
+`ml/scripts/demos/pc_firmware_ui_demo.py` shows the kiosk's screens in a
+480×320 window and classifies live webcam frames. With the server running
+(`./run.sh`):
+
+```bash
+pip install opencv-python "qrcode[pil]" requests
+python ml/scripts/demos/pc_firmware_ui_demo.py
+```
+
+Click the window to start a scan and hold the item in the middle of the
+frame. The demo crops the centre of the frame before classifying it. After
+you confirm or correct the result, the photo and result are saved through the
+server and the terminal prints `[Dashboard] saved transaction …`. Add
+`--no-save` to show predictions only, or `--camera 1` to pick another webcam.
+Press `q` to quit. The QR code on the final screen opens the dashboard on a
+phone on the same network.
+
+Like the kiosk, the demo saves only recycling and trash reviews; special
+disposal and manual review results are shown but not saved.
+
+---
+
 ## Configuration
 
 ### Server: `.env` (project root, never committed)
@@ -553,7 +578,8 @@ measured by the 450-image benchmark in `ml/tests/benchmarks/smart_sort_450/`
 (see its README).
 
 Two desktop demos let you try the model with a laptop webcam while the server
-is running. Neither saves anything to the database.
+is running. The kiosk-screen demo saves reviewed scans to the dashboard (see
+[Laptop webcam demo](#laptop-webcam-demo)); the YOLO test saves nothing.
 
 ```bash
 pip install opencv-python "qrcode[pil]" requests

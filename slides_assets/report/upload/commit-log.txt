@@ -1,0 +1,99 @@
+d0092c1  2026-12-07  Hayden Gamble   bug: fixed bugs for the firmware ui
+3ab7df9  2026-12-07  Kaeden Bogott   README: drop ML tests from known issues (they pass with test deps installed)
+0a85aa0  2026-12-07  Kaeden Bogott   Add testing guide, dashboard tests and live camera-flow test
+8bc1b22  2026-12-07  Kaeden Bogott   Merge origin/main (Hayden's ML restructure) into kaeden
+27917ab  2026-12-06  Hayden Gamble   Merge branch 'hayden'
+4b2184d  2026-12-06  Hayden Gamble   feat: implemented a pc demo for the model to run on
+e29acc4  2026-12-06  Hayden Gamble   Merge branch 'hayden'
+fd91af4  2026-12-06  Hayden Gamble   Merge pull request #8 from haydencg93/jaley
+4337bbe  2026-12-06  Hayden Gamble   test: updated the tests for the newer model and repo organization
+2319484  2026-12-06  Hayden Gamble   chore: reorganized the ml directory for easier navigation
+ad3483b  2026-12-06  Hayden Gamble   rm: remove more unnecessary files in the tests
+85b0395  2026-12-06  Hayden Gamble   rm: remove unnecessary legacy files
+17badca  2026-12-06  Kaeden Bogott   Run everything from one server and simplify the project
+dda4159  2026-12-06  Kaeden Bogott   Merge origin/hayden and origin/jaley into kaeden
+8166389  2026-12-06  Kaeden Bogott   Merge remote-tracking branch 'origin/hayden' into kaeden
+87636c5  2026-12-06  Jaley Grimm     feat: added comment about food and grease on recyclables
+498bcd4  2026-12-06  Hayden Gamble   chore: fixed model calibration and prediction optimization
+eab96c2  2026-12-06  Hayden Gamble   feat: retrained with aluminum cans class
+6f1e69f  2026-12-06  Hayden Gamble   feat: retrained using new test dataset
+83605fb  2026-12-05  Jaley Grimm     chore: merge new work into jaley
+41bbcdb  2026-12-05  Jaley Grimm     chore: merge new work into jaley branch
+2eea577  2026-12-05  Jaley Grimm     feat: did a little more to fix the loading screen time
+2ab901d  2026-12-05  Jaley Grimm     feat: added QR screen, material choice, and tried to fix loading screen time
+56cb0ba  2026-12-03  Hayden Gamble   feat: remove cartons, full fine-tuning, image report
+10083a3  2026-12-03  Kaeden Bogott   Connect dashboard to Supabase transactions
+d3546fb  2026-12-03  Kaeden Bogott   Merge remote-tracking branch 'origin/main'
+9e9d87b  2026-12-03  Kaeden Bogott   Merge branch 'kaeden'
+8fece8d  2026-12-02  Jaley Grimm     feat: merged kaeden's branch into my branch and merged my working code into my branch.
+4f9d535  2026-12-02  Jaley Grimm     Merge origin/kaeden into jaley
+251f5bf  2026-12-01  Hayden Gamble   feat: implemented a 7-class ml model
+d16cddb  2026-11-19  Hayden Gamble   bug: fix bugs with the proximity and camera
+145a8e6  2026-11-19  Jaley Grimm     Merge branch 'main' into jaley
+aba2d06  2026-11-19  Hayden Gamble   feat: implemented possible working firmware
+65098ed  2026-11-17  Jaley Grimm     feat: changed the first screen tap, added latency/confidence to the decision screens, and added a wifi error screen
+b96ff20  2026-11-17  Hayden Gamble   chore: added command for running the app.py
+0892c52  2026-11-14  Jaley Grimm     feat: increased size/quality of image
+2fefe16  2026-11-14  Jaley Grimm     feat: connecting to the api and giving the api's feedback, but keep getting manual review
+a8c5322  2026-11-14  Jaley Grimm     feat: added a special disposal and manual review screen
+a9ef4d8  2026-11-14  Jaley Grimm     feat: through hotspot, laptop runs /health and esp32s3 connects and prints that report to the serial monitor
+7b6cd4d  2026-11-14  Jaley Grimm     feat: implemented hotspot/wifi connectivity and image capturing
+e6507f0  2026-11-14  Jaley Grimm     feat: added automatic camera image capture after 5 sec. delay
+9ade40e  2026-11-14  Jaley Grimm     feat: have camera working and being shown on the screen
+628162a  2026-11-14  Jaley Grimm     feat: working on the camera and fixing proximity sensor tweaks
+426ca4a  2026-11-14  Jaley Grimm     Ignore ML virtual environment folder created while trying to connect hardware and ML API
+335a1a3  2026-11-10  Jaley Grimm     feat: firmware files initial
+cab0026  2026-11-10  Jaley Grimm     chore: gitignore additions for firmware
+a41500a  2026-11-10  Hayden Gamble   chore: removed unnecessary readmes and added firmware folder
+6be27dd  2026-11-10  Kaeden Bogott   Merge branch 'kaeden' of https://github.com/haydencg93/smartSortSd into kaeden
+7dafe35  2026-11-10  Kaeden Bogott   Databse Integration With Tests
+49862a2  2026-11-10  Hayden Gamble   bug: fix Kaggle workflow numeric input formatting
+80d847a  2026-11-10  Hayden Gamble   rm: removed unnecessary files
+7611713  2026-11-10  Hayden Gamble   feat: Update SmartSort training for 9103-image dataset
+2c09e70  2026-11-05  Hayden Gamble   Refactor code structure for improved readability and maintainability
+d8b9ef1  2026-11-04  Hayden Gamble   fix: make Kaggle model retrieval quiet for expected outcomes
+55aeb22  2026-11-04  Hayden Gamble   Merge branch 'hayden'
+d8f92ef  2026-11-04  Hayden Gamble   fix: recognize Kaggle completion and archive model outputs
+4dfb742  2026-11-04  Hayden Gamble   Merge branch 'hayden'
+b4519e7  2026-11-04  Hayden Gamble   fix: support Kaggle dataset mount paths
+93c662e  2026-11-04  Hayden Gamble   edit: Save 100-image benchmark metrics and remove duplicate workflows
+a4a7b84  2026-11-04  Hayden Gamble   feat: Update Smart Sort 11-class model, API, and benchmark as well as tests
+a1d8495  2026-11-04  Hayden Gamble   bug: fixed bug in workflow ymls
+be13e4c  2026-11-04  Hayden Gamble   edit: Save 100-image benchmark metrics and remove duplicate workflows
+7cab3ea  2026-11-04  Hayden Gamble   feat: Update Smart Sort 11-class model, API, and benchmark as well as tests
+06316c0  2026-11-04  Hayden Gamble   bug: fixed bug in workflow ymls
+4af6574  2026-11-04  Hayden Gamble   Merge pull request #6 from haydencg93/hayden
+725f34c  2026-11-04  Hayden Gamble   feat: added updates to training and setup for new dataset
+e965f5a  2026-11-04  Hayden Gamble   feat: adding cloud files to github
+4091f71  2026-11-04  Hayden Gamble   Merge pull request #5 from haydencg93/hayden
+fe9d863  2026-11-04  Hayden Gamble   bug: moved github workflow files into correct directory
+6485453  2026-11-04  Hayden Gamble   Merge pull request #4 from haydencg93/hayden
+6765df0  2026-11-03  Hayden Gamble   feat: created github actions/workflows for kaggle connection for the ml trainin
+e2461ff  2026-11-03  Hayden Gamble   feat: implemented uiowa rules to ml model and added in an explanation of a new method of training ml model
+728f4b9  2026-10-24  Hayden Gamble   chore: ignore generated benchmark preview dashboard
+c4b296f  2026-10-24  Hayden Gamble   style: remove trailing whitespace from API documentation
+4301e44  2026-10-24  Hayden Gamble   docs: preserve ML functional verification report
+26bc804  2026-10-24  Hayden Gamble   docs: clarify benchmark dataset licensing and reproducibility
+a40df89  2026-10-24  Hayden Gamble   chore: exclude generated benchmark dataset files
+dd52a69  2026-10-24  Hayden Gamble   chore: exclude downloaded benchmark images
+0b87562  2026-10-24  Hayden Gamble   docs: add ML test plan and verification matrix
+a662e34  2026-10-24  Hayden Gamble   test: record ML functional verification results
+07ec60d  2026-10-24  Hayden Gamble   test: record 100-image benchmark results
+653ee09  2026-10-24  Hayden Gamble   feat: add interactive benchmark report generation
+6dbc68f  2026-10-24  Hayden Gamble   feat: add reproducible 100-image ML benchmark
+a50b4cf  2026-10-24  Hayden Gamble   feat: generate visual ML verification reports
+863446b  2026-10-24  Hayden Gamble   test: add synthetic smoke and live HTTP verification
+1c8f985  2026-10-24  Hayden Gamble   test: add model, API, dataset, and reporting coverage
+325adc7  2026-10-24  Hayden Gamble   feat: add shared ML inference and evaluation utilities
+410c9f5  2026-10-24  Hayden Gamble   chore: exclude Python caches and temporary test artifacts
+ec058f2  2026-10-15  Kaeden Bogott   Changed Readme, added requirements.txt. Moved pc prototype --> prototype
+afb4d70  2026-10-15  Kaeden Bogott   Updated server with new easier framework fastAPI uvicorn
+75f5b90  2026-10-15  Kaeden Bogott   Organize Server File Directory + Add slight UI changes and simplifications.
+afb320c  2026-09-28  Hayden Gamble   Merge pull request #3 from haydencg93/hayden
+bb1f8b2  2026-09-28  Hayden Gamble   implemented a prototype for the api and made the pc prototype autonomous instead of a press of the space bar
+55fa1f7  2026-09-14  Hayden Gamble   Merge pull request #1 from haydencg93/hayden
+6abc217  2026-09-14  Hayden Gamble   Merge pull request #2 from haydencg93/kaeden
+807e18e  2026-09-14  Hayden Gamble   bug: fixed bug involving the apis for the barcode scannning
+904ac87  2026-09-14  Kaeden Bogott   added Readme
+4d98f45  2026-09-14  Kaeden Bogott   Skeleton Dashboard / UI Created. TODO : Create and set up connections between UI and future DB. And our microcontroller.
+523d4b6  2026-09-10  Hayden Gamble   initial commit

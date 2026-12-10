@@ -93,6 +93,12 @@ class Scan(BaseModel):
         return value or None
 
 
+# The buttons on the kiosk's "wrong material" screen (firmware/src/ui/ui.cpp,
+# build_material). The model's own class names are accepted as well, which is
+# what the laptop webcam demo sends.
+KIOSK_MATERIALS = {"cardboard", "glass", "metal", "paper", "plastic", "rubber", "textile", "trash"}
+
+
 class FinalizedReview(BaseModel):
     """The JSON the kiosk sends to /api/transactions/finalize after the user
     accepts or corrects a camera classification."""
@@ -105,18 +111,9 @@ class FinalizedReview(BaseModel):
     feedback_reason: str | None = Field(default=None, max_length=1000)
     image_path: str | None = None      # from /api/image; None if the upload failed
     material: str | None = None        # the model's material label
-    # Set when the user picked "wrong material". Must match the buttons on the
-    # kiosk's material screen (firmware/src/ui/ui.cpp, build_material).
-    changed_material: Literal[
-        "cardboard",
-        "glass",
-        "metal",
-        "paper",
-        "plastic",
-        "rubber",
-        "textile",
-        "trash",
-    ] | None = None
+    # Set when the user picked "wrong material": one of KIOSK_MATERIALS or a
+    # class the loaded model knows (checked in valid_material below).
+    changed_material: str | None = None
 
     @field_validator("original_category", "category", "feedback_reason",
                      "changed_material", mode="before")
@@ -129,6 +126,14 @@ class FinalizedReview(BaseModel):
         if info.field_name != "feedback_reason":
             value = value.lower()
         return value or None
+
+    @field_validator("changed_material")
+    @classmethod
+    def valid_material(cls, value):
+        allowed = KIOSK_MATERIALS | set(ml.MATERIAL_CLASSES)
+        if value is not None and value not in allowed:
+            raise ValueError(f"must be one of {sorted(allowed)}")
+        return value
 
 
 def error(status: int, message: str) -> JSONResponse:

@@ -6,7 +6,7 @@
 
 namespace camera {
 
-    // Start the OV2640 camera.
+    // Start the OV3660 camera on the Waveshare ESP32-S3 camera interface.
     bool start();
 
     // Stop the camera and release its driver resources.

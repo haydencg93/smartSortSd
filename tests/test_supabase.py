@@ -14,6 +14,7 @@ import os
 import unittest
 import uuid
 from io import BytesIO
+from unittest.mock import patch
 
 import httpx
 from PIL import Image
@@ -21,6 +22,7 @@ from supabase import create_client
 from fastapi.testclient import TestClient
 
 from server import db
+from server import server as server_app
 from server.server import Scan, app
 
 LIVE = os.environ.get("RUN_LIVE") == "1"
@@ -176,6 +178,20 @@ class SupabaseLiveTests(unittest.TestCase):
         self.assertEqual((row["input_method"], row["category"], row["bin_direction"],
                           row["feedback_provided"], row["image_path"]),
                          ("image", "trash", "right", True, path))
+
+    def test_model_class_correction_is_stored(self):
+        """The webcam demo sends model class names like "aluminum_can" as the
+        corrected material; the database must accept them too."""
+        with patch.object(server_app.ml, "MATERIAL_CLASSES", ["aluminum_can"]):
+            response = TestClient(app).post("/api/transactions/finalize", json={
+                "original_category": "recycling", "category": "recycling",
+                "material": "Glass", "changed_material": "aluminum_can",
+                "confidence": 0.6, "latency_ms": 300, "feedback_reason": self.tag})
+        self.assertEqual(response.status_code, 201, response.text)
+        transaction_id = response.json()["transaction_id"]
+        self.transaction_ids.append(transaction_id)
+        row = self.rows("transactions", column="id", value=transaction_id)[0]
+        self.assertEqual(row["changed_material"], "aluminum_can")
 
     # ------------------------------------------------------------ security
     @unittest.skipUnless(PUBLISHABLE, "add SUPABASE_PUBLISHABLE_KEY to .env to run this")

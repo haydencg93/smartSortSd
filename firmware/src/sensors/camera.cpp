@@ -136,7 +136,7 @@ void stop() {
         return;
     }
 
-    Serial.println("[Camera] Stopping OV2640...");
+    Serial.println("[Camera] Stopping OV3660...");
 
     const esp_err_t result = esp_camera_deinit();
 

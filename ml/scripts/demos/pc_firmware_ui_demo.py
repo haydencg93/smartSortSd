@@ -1,10 +1,14 @@
 """Desktop Smart Sort demo with the screens and feedback flow used by firmware.
 
-Run from ``ml/`` after starting the API:
-    python .\\scripts\\demos\\pc_firmware_ui_demo.py
+Start the server first (``./run.sh`` from the project root), then:
+    python ml/scripts/demos/pc_firmware_ui_demo.py
 
 The PC has no firmware proximity sensor, so click the standby screen to begin
 the camera preview and its three-second capture countdown.
+
+Like the kiosk, each reviewed scan is saved through the server (photo to
+/api/image, result to /api/transactions/finalize), so it appears on the
+dashboard. Use --no-save to only show predictions.
 """
 from __future__ import annotations
 
@@ -13,6 +17,7 @@ from concurrent.futures import Future, ThreadPoolExecutor
 import math
 import os
 from pathlib import Path
+import socket
 import sys
 import time
 from typing import Callable
@@ -31,7 +36,20 @@ from scripts.prototypes import pc_proto_ml
 
 WIDTH, HEIGHT = 480, 320
 API_URL = os.environ.get("SMARTSORT_API_URL", pc_proto_ml.API_URL)
-DASHBOARD_URL = "http://10.67.162.143:8501"
+
+
+def _lan_dashboard_url() -> str:
+    """Dashboard address on this laptop's network, so a phone can open the QR code."""
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+        try:
+            sock.connect(("10.255.255.255", 1))   # picks the LAN interface; sends nothing
+            host = sock.getsockname()[0]
+        except OSError:
+            host = "localhost"
+    return f"http://{host}:8501"
+
+
+DASHBOARD_URL = os.environ.get("SMARTSORT_DASHBOARD_URL") or _lan_dashboard_url()
 REQUEST_TIMEOUT_SECONDS = pc_proto_ml.REQUEST_TIMEOUT_SECONDS
 COUNTDOWN_SECONDS = 3
 
@@ -69,6 +87,7 @@ MATERIAL_OPTIONS = (
 )
 
 _FONT_PATHS = (
+    Path("/System/Library/Fonts/Supplemental/Arial.ttf"),   # macOS
     Path("C:/Windows/Fonts/arial.ttf"),
     Path("C:/Windows/Fonts/segoeui.ttf"),
     Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"),
@@ -77,6 +96,50 @@ _FONT_PATHS = (
 
 class ClassifierUnavailable(RuntimeError):
     """The classifier could not be contacted."""
+
+
+# How the demo's screen choices map onto the server's transaction fields
+# (the same values the kiosk firmware sends).
+BIN_TO_CATEGORY = {"recycle": "recycling", "trash": "trash"}
+REASON_TEXT = {
+    "wrong_material": "Wrong material",
+    "greasy_or_dirty": "Greasy or dirty",
+    "item_not_shown": "Item not shown",
+    "something_else": "Something else",
+}
+
+
+def save_scan(server_url: str, event: dict, result: dict | None, jpeg: bytes) -> str:
+    """Save one reviewed scan like the kiosk does: photo first, then the result.
+
+    Returns a short message for the terminal.
+    """
+    original = BIN_TO_CATEGORY.get(event["shown"])
+    final = BIN_TO_CATEGORY.get(event["correct"])
+    if original is None or final is None or result is None:
+        # The kiosk logs only recycling/trash reviews; special disposal has no bin.
+        return "not saved (special disposal is not a bin)"
+
+    image_path = None
+    if jpeg:
+        upload = requests.post(f"{server_url}/api/image", data=jpeg,
+                               headers={"Content-Type": "image/jpeg"}, timeout=10)
+        if upload.status_code == 201:
+            image_path = upload.json()["image_path"]
+
+    review = {
+        "original_category": original,
+        "category": final,
+        "material": result["material"],
+        "changed_material": event["changed_material"],
+        "confidence": result["confidence"],
+        "latency_ms": result["latency_ms"],
+        "feedback_reason": REASON_TEXT.get(event["reason"]),
+        "image_path": image_path,
+    }
+    response = requests.post(f"{server_url}/api/transactions/finalize", json=review, timeout=10)
+    response.raise_for_status()
+    return f"saved transaction {response.json()['transaction_id']}"
 
 
 def _font(size: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
@@ -98,6 +161,7 @@ class FirmwareUIDemo:
         executor=None,
         feedback_callback: Callable[[dict], None] | None = None,
         clock: Callable[[], float] = time.monotonic,
+        save_url: str | None = None,
     ):
         self.api_url = api_url
         self.dashboard_url = dashboard_url
@@ -106,6 +170,9 @@ class FirmwareUIDemo:
         self._owns_executor = executor is None
         self.feedback_callback = feedback_callback
         self.clock = clock
+        self.save_url = save_url          # server base URL; None = don't save scans
+        self._saver: ThreadPoolExecutor | None = None
+        self.last_jpeg = b""              # the photo sent to the classifier
 
         self.screen = IDLE
         self.deadline: float | None = None
@@ -207,8 +274,9 @@ class FirmwareUIDemo:
             return
 
         self.analysis_started_at = now
+        self.last_jpeg = jpeg.tobytes()
         self.future = self.executor.submit(
-            self.classifier, jpeg.tobytes(), self.api_url
+            self.classifier, self.last_jpeg, self.api_url
         )
         self._set_screen(ANALYZING, now, timeout=30)
 
@@ -277,8 +345,24 @@ class FirmwareUIDemo:
         self.feedback_events.append(event)
         if self.feedback_callback is not None:
             self.feedback_callback(event)
-        else:
+        elif self.save_url is None:
             print(f"[Feedback demo only; not uploaded] {event}")
+        if self.save_url is not None:
+            self._save_in_background(event)
+
+    def _save_in_background(self, event: dict):
+        """Upload without freezing the screen; a failure only prints a message."""
+        if self._saver is None:
+            self._saver = ThreadPoolExecutor(max_workers=1)
+        result, jpeg = self.result, self.last_jpeg
+
+        def save():
+            try:
+                print(f"[Dashboard] {save_scan(self.save_url, event, result, jpeg)}")
+            except requests.exceptions.RequestException as exc:
+                print(f"[Dashboard] not saved: {exc}")
+
+        self._saver.submit(save)
 
     def handle_click(self, x: int, y: int, now: float | None = None):
         now = self.clock() if now is None else now
@@ -536,6 +620,8 @@ class FirmwareUIDemo:
     def close(self):
         if self._owns_executor:
             self.executor.shutdown(wait=False, cancel_futures=True)
+        if self._saver is not None:
+            self._saver.shutdown(wait=True)   # let the last save finish
 
 
 def build_parser():
@@ -543,13 +629,17 @@ def build_parser():
     parser.add_argument("--camera", type=int, default=0, help="OpenCV camera device index")
     parser.add_argument("--api-url", default=API_URL, help="Smart Sort /classify URL")
     parser.add_argument("--dashboard-url", default=DASHBOARD_URL, help="URL encoded in the dashboard QR")
+    parser.add_argument("--no-save", action="store_true",
+                        help="show predictions only; don't save scans to the dashboard")
     return parser
 
 
 def main(argv=None):
     args = build_parser().parse_args(argv)
     camera = cv2.VideoCapture(args.camera)
-    demo = FirmwareUIDemo(api_url=args.api_url, dashboard_url=args.dashboard_url)
+    save_url = None if args.no_save else args.api_url.rsplit("/classify", 1)[0]
+    demo = FirmwareUIDemo(api_url=args.api_url, dashboard_url=args.dashboard_url,
+                          save_url=save_url)
     if not camera.isOpened():
         demo.error_message = f"Could not open camera {args.camera}"
         demo._set_screen(MANUAL_REVIEW, demo.clock(), timeout=20)

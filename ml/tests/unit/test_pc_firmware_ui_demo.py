@@ -266,3 +266,54 @@ def test_classifier_posts_jpeg_and_validates_firmware_contract(monkeypatch):
     post.assert_called_once()
     assert post.call_args.kwargs["files"]["file"][2] == "image/jpeg"
     assert post.call_args.kwargs["timeout"] == demo_module.REQUEST_TIMEOUT_SECONDS
+
+
+def test_save_scan_uploads_photo_then_saves_reviewed_result(monkeypatch):
+    calls = []
+
+    def fake_post(url, **kwargs):
+        calls.append((url, kwargs))
+        response = Mock(status_code=201)
+        response.json.return_value = (
+            {"image_path": "2026/12/07/1.jpg"} if url.endswith("/api/image")
+            else {"transaction_id": 5})
+        return response
+
+    monkeypatch.setattr(demo_module.requests, "post", fake_post)
+    event = {"shown": "recycle", "correct": "trash", "reason": "wrong_material",
+             "item": "Glass", "changed_material": "aluminum_can"}
+    result = {"classification": "recycling", "material": "Glass",
+              "confidence": 0.7, "latency_ms": 120.0}
+
+    message = demo_module.save_scan("http://server:8000", event, result, b"jpeg")
+
+    assert message == "saved transaction 5"
+    assert calls[0][0] == "http://server:8000/api/image"
+    assert calls[0][1]["data"] == b"jpeg"
+    assert calls[1][0] == "http://server:8000/api/transactions/finalize"
+    assert calls[1][1]["json"] == {
+        "original_category": "recycling", "category": "trash", "material": "Glass",
+        "changed_material": "aluminum_can", "confidence": 0.7, "latency_ms": 120.0,
+        "feedback_reason": "Wrong material", "image_path": "2026/12/07/1.jpg",
+    }
+
+
+def test_save_scan_skips_special_disposal(monkeypatch):
+    post = Mock()
+    monkeypatch.setattr(demo_module.requests, "post", post)
+    event = {"shown": "special_disposal", "correct": "special_disposal",
+             "reason": "none", "item": "Battery", "changed_material": None}
+
+    assert "not saved" in demo_module.save_scan("http://server:8000", event, {}, b"jpeg")
+    post.assert_not_called()
+
+
+def test_demo_saves_only_when_given_a_server_url(monkeypatch):
+    saved = []
+    monkeypatch.setattr(demo_module, "save_scan",
+                        lambda url, event, result, jpeg: saved.append(url) or "ok")
+    demo = make_demo(save_url="http://server:8000")
+    demo._show_classification(classification(), now=0)
+    demo.handle_click(100, 280, now=1)   # "Looks right"
+    demo.close()
+    assert saved == ["http://server:8000"]

@@ -1,12 +1,12 @@
 import io
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from PIL import Image
 
 from fastapi.testclient import TestClient
 
-from server.server import app, get_repo
+from server.server import app, get_repo, ml
 
 
 class ScanServerTests(unittest.TestCase):
@@ -106,6 +106,13 @@ class FinalizeTests(unittest.TestCase):
         row = self.saved_row()
         self.assertEqual((row["category"], row["changed_material"]), ("trash", "glass"))
         self.assertTrue(row["feedback_provided"])
+
+    def test_model_class_is_accepted_as_changed_material(self):
+        # The webcam demo sends the model's class names, e.g. "aluminum_can".
+        with patch.object(ml, "MATERIAL_CLASSES", ["aluminum_can", "battery"]):
+            response = self.finalize(changed_material="aluminum_can")
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(self.saved_row()["changed_material"], "aluminum_can")
 
     def test_unknown_material_is_rejected(self):
         self.assertEqual(self.finalize(changed_material="banana").status_code, 400)
