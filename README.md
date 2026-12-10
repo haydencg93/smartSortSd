@@ -22,10 +22,12 @@ retraining the model.
 
 ## Contents
 
+- [Final presentation](#final-presentation)
 - [How it works](#how-it-works)
 - [Information flow](#information-flow)
 - [System architecture](#system-architecture)
 - [Technology stack](#technology-stack)
+- [Enclosure](#enclosure)
 - [Repository layout](#repository-layout)
 - [Getting started](#getting-started)
 - [Laptop webcam demo](#laptop-webcam-demo)
@@ -34,6 +36,35 @@ retraining the model.
 - [Machine-learning pipeline](#machine-learning-pipeline)
 - [Testing](#testing)
 - [Design considerations](#design-considerations)
+
+---
+
+## Final presentation
+
+Smart Sort is the senior design project of Hayden Gamble, Jaley Grimm and
+Kaeden Bogott. The slides from the final presentation are in
+[`docs/presentation/SmartSort-Final-Presentation.pdf`](docs/presentation/SmartSort-Final-Presentation.pdf).
+
+<a href="docs/presentation/SmartSort-Final-Presentation.pdf"><img src="docs/presentation/cover.jpg" alt="Title slide: &quot;Smart Sort&quot; Recycling Assistant" width="560"></a>
+
+| Slides | Topic |
+| --- | --- |
+| 2–3 | The problem (a 2025 campus audit found 30.4% of what was in UI recycling bins was trash) and how Smart Sort addresses it |
+| 4 | Privacy by design: the proximity-gated camera |
+| 5 | Hardware design |
+| 6–7 | The EfficientNet-B2 classifier and its test results (87.7% accuracy) |
+| 8–10 | Server and Supabase database |
+| 11–12 | Analytics dashboard |
+| 13 | 3D-printed enclosure |
+| 14 | Outcomes and future work |
+| 15 | Live demo |
+
+<details>
+<summary>All 15 slides at a glance</summary>
+
+![All 15 slides of the final presentation](docs/presentation/all-slides.jpg)
+
+</details>
 
 ---
 
@@ -165,6 +196,7 @@ sequenceDiagram
 | Dashboard | `app/dashboard.py` | Streamlit analytics over the `transactions` table |
 | Barcode prototype | `prototypes/` | Webcam barcode scanner for packaged products |
 | Training pipeline | `ml/`, `.github/workflows/` | Dataset preparation, cloud training on Kaggle, evaluation and benchmarks |
+| Enclosure | `hardware/enclosure/` | 3D-printed housing, cover and wall plate that hold and mount the kiosk |
 
 All access to Supabase goes through `server/db.py`. The secret key stays on the
 server and is never shipped to the device.
@@ -181,6 +213,7 @@ server and is never shipped to the device.
 | Display | 3.5" 480×320 ST7796 LCD over SPI, FT6336 capacitive touch over I²C |
 | Camera | Onboard camera module, JPEG capture through the ESP32 camera driver |
 | Presence sensor | Ultrasonic distance sensor (trigger GPIO 9, echo GPIO 11) |
+| Enclosure | 3D-printed housing, screw-on cover and French-cleat wall plate (see [Enclosure](#enclosure)) |
 
 ### Firmware (C++)
 
@@ -236,6 +269,38 @@ server and is never shipped to the device.
 
 ---
 
+## Enclosure
+
+The kiosk sits in a 3D-printed case made of three parts. The **housing** holds
+the touchscreen board and has openings for the camera (top), the screen
+(middle) and the two transducers of the ultrasonic sensor (bottom). The
+**cover** closes the back with four M3 screws and carries a cleat that hooks
+onto the **wall plate**, a French-cleat mount screwed to the wall. Open any
+STL file on GitHub to rotate it in 3D.
+
+| Housing, front | Housing, inside | Cover | Wall plate |
+| :---: | :---: | :---: | :---: |
+| ![Housing seen from the front](hardware/enclosure/renders/housing-front.png) | ![Inside of the housing, seen from the open back](hardware/enclosure/renders/housing-back.png) | ![Cover seen from the back, with the cleat](hardware/enclosure/renders/cover.png) | ![Wall plate](hardware/enclosure/renders/wall-plate.png) |
+
+| Part | File | Size (W × H × D) | Filament |
+| --- | --- | --- | --- |
+| Housing | [`SmartSort_housing.stl`](hardware/enclosure/SmartSort_housing.stl) | 97 × 142 × 49 mm | 77 cm³ |
+| Cover | [`SmartSort_cover.stl`](hardware/enclosure/SmartSort_cover.stl) | 97 × 142 × 9 mm | 44 cm³ |
+| Wall plate | [`SmartSort_wall_plate.stl`](hardware/enclosure/SmartSort_wall_plate.stl) | 84 × 36 × 9 mm | 13 cm³ |
+
+This is the second version of the case. Compared with the first, the housing
+shrank from 110 × 200 × 60 mm to 97 × 142 × 49 mm, the latchless sliding cover
+became a screw-on cover with a French-cleat mount, and a full set of parts
+takes 134 cm³ of filament instead of 243 cm³, about 45% less.
+
+The STL files are in millimetres and already in print orientation, with each
+part lying flat. The case was sized from hand measurements of each component,
+in [`hardware/enclosure/sketches/`](hardware/enclosure/sketches/) (all
+dimensions in cm). To redraw the images above after changing an STL, run
+`python hardware/enclosure/render_stl.py` (needs `pip install matplotlib`).
+
+---
+
 ## Repository layout
 
 ```text
@@ -265,9 +330,11 @@ smartSortSd/
 │   ├── src/ui/            LVGL screens
 │   ├── src/board/         Display and touch drivers
 │   └── test/              Native unit tests
+├── hardware/enclosure/    3D-printed case: STL files, renders and measurement sketches
 ├── prototypes/            PC barcode scanner prototype
 ├── tests/                 Server, dashboard and Supabase tests
 ├── docs/                  Design considerations: requirements, standards, societal factors
+│   └── presentation/      Final presentation slides (PDF) and preview images
 └── .github/workflows/     Kaggle training and publishing workflows
 ```
 
